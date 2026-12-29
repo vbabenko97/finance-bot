@@ -492,11 +492,14 @@
     nav { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .25rem; }
     nav a { min-height: 2.5rem; }
   }
+  @container (max-width: 12rem) {
+    .brand { font-size: 1rem; overflow-wrap: anywhere; }
+    .brand svg { display: none; }
+  }
   @container (max-width: 11rem) {
     #kind { grid-template-columns: minmax(0, 1fr); }
     #queue, #tab-history .panel { padding-inline: .375rem; }
     header .wrap, nav.wrap { --gutter: 3vw; }
-    .brand svg { display: none; }
     .top { column-gap: .25rem; }
     #refresh { padding-inline: .25rem; }
   }
