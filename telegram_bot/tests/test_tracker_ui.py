@@ -65,7 +65,8 @@ def test_header_queue_and_history_fit_at_double_text_size(tmp_path: Path):
     markup = _INDEX_HTML.read_text(encoding="utf-8").split("<script>", 1)[0]
     _run_browser(
         tmp_path,
-        f'<!doctype html><iframe srcdoc="{escape(markup)}" height="812"></iframe>'
+        '<!doctype html><meta charset="utf-8">'
+        f'<iframe srcdoc="{escape(markup)}" height="812"></iframe>'
         """
         <script>
         window.onload = () => {
