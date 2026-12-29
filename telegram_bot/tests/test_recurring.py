@@ -119,6 +119,12 @@ class TestRecurringAdd:
         assert tpl.source_account == "cash_eur"
 
     @patch("telegram_bot.bot.telegram_api.send_message")
+    def test_add_archived_account_rejected(self, mock_send, dynamodb_table):
+        handle_recurring("token", 123, USER_ID, "/recurring add monthly 1 1200 UAH home Rent @closed_uah", {})
+        assert dynamodb.get_all_recurring_templates(USER_ID) == []
+        assert "archived" in mock_send.call_args[0][2].lower()
+
+    @patch("telegram_bot.bot.telegram_api.send_message")
     def test_add_account_currency_mismatch_rejected(self, mock_send, dynamodb_table):
         handle_recurring(
             "token",
@@ -245,6 +251,17 @@ class TestRecurringPauseResume:
         stored = dynamodb.get_recurring_template(USER_ID, "r1")
         assert stored.active is False
         assert "paused" in mock_send.call_args[0][2].lower()
+
+    @patch("telegram_bot.bot.telegram_api.send_message")
+    def test_resume_archived_account_rejected(self, mock_send, dynamodb_table):
+        dynamodb.put_recurring_template(
+            USER_ID, _make_template(source_account="closed_uah", currency="UAH", active=False)
+        )
+        handle_recurring("token", 123, USER_ID, "/recurring resume rcr1", {})
+        stored = dynamodb.get_recurring_template(USER_ID, "rcr1")
+        assert stored is not None
+        assert stored.active is False
+        assert "archived" in mock_send.call_args[0][2].lower()
 
     @patch("telegram_bot.bot.telegram_api.send_message")
     def test_pause_already_paused(self, mock_send, dynamodb_table):

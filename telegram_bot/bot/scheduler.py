@@ -8,7 +8,9 @@ from decimal import Decimal
 from uuid import uuid4
 
 from telegram_bot.bot import telegram_api
+from telegram_bot.bot.formatters import escape_html
 from telegram_bot.bot.ids import stable_update_id
+from telegram_bot.config.accounts import ACTIVE_ACCOUNTS
 from telegram_bot.config.categories import CATEGORIES
 from telegram_bot.storage import dynamodb
 from telegram_bot.storage.models import RecurringTemplate, Transaction, from_minor
@@ -34,6 +36,9 @@ def book_due_recurring(bot_token: str, user_id: int, chat_id: int, today: date) 
     templates = dynamodb.get_all_recurring_templates(user_id)
     for tpl in templates:
         if not tpl.active:
+            continue
+        if tpl.source_account not in ACTIVE_ACCOUNTS:
+            logger.warning("Skipping recurring tpl=%s: account %s is archived", tpl.recur_id, tpl.source_account)
             continue
         if tpl.next_run_date > today_str:
             continue
@@ -80,7 +85,7 @@ def _build_tx_from_template(tpl: RecurringTemplate, today: date) -> Transaction:
 def _notify_recurring_booked(bot_token: str, chat_id: int, tx: Transaction, tpl: RecurringTemplate) -> None:
     prefix = "+" if tx.tx_type == "income" else "-"
     msg = (
-        f"Booked recurring: {prefix}{tx.display_amount()} — {tx.description}\n"
+        f"Booked recurring: {prefix}{tx.display_amount()} — {escape_html(tx.description)}\n"
         f"Account: {tx.source_account}\n"
         f"Template: {tpl.recur_id}"
     )

@@ -199,6 +199,19 @@ class TestBookDueRecurring:
         assert stored.next_run_date == "2026-04-01"
 
     @patch("telegram_bot.bot.telegram_api.send_message_with_keyboard")
+    def test_skips_archived_account_template(self, mock_send_kb, dynamodb_table):
+        tpl = _make_template(source_account="closed_uah", currency="UAH", next_run_date="2026-04-01")
+        dynamodb.put_recurring_template(USER_ID, tpl)
+
+        scheduler.book_due_recurring("token", USER_ID, USER_ID, date(2026, 4, 1))
+
+        assert dynamodb.get_transactions(USER_ID) == []
+        mock_send_kb.assert_not_called()
+        stored = dynamodb.get_recurring_template(USER_ID, "rcr1")
+        assert stored is not None
+        assert stored.next_run_date == "2026-04-01"
+
+    @patch("telegram_bot.bot.telegram_api.send_message_with_keyboard")
     def test_skips_template_not_yet_due(self, mock_send_kb, dynamodb_table):
         tpl = _make_template(next_run_date="2026-04-15")
         dynamodb.put_recurring_template(USER_ID, tpl)

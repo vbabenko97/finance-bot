@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from unittest.mock import patch
 
 from telegram_bot.bot.commands import _build_export_csv, handle_export
@@ -55,8 +56,13 @@ class TestBuildExportCsv:
         content = _build_export_csv([])
         decoded = content.decode("utf-8-sig")
         assert decoded.splitlines() == [
-            "date,timestamp,tx_type,amount,currency,description,category,category_id,account,tags,recur_id"
+            "date,timestamp,tx_type,amount,currency,description,category,category_id,account,tags,recur_id,subcategory,report_name"
         ]
+
+    def test_subcategory_and_report_name_are_the_last_columns(self):
+        tx = replace(_make_tx(description="Premium", category="subscriptions"), subcategory="Example Music")
+        decoded = _build_export_csv([tx]).decode("utf-8-sig")
+        assert decoded.splitlines()[1].endswith(",Example Music,Example Music — Premium")
 
     def test_utf8_bom_prefix(self):
         content = _build_export_csv([])
@@ -88,9 +94,9 @@ class TestBuildExportCsv:
         assert '"Coffee, milk"' in decoded
 
     def test_tags_rendered_as_hashtags(self):
-        tx = _make_tx(tags=["work", "italy2026"])
+        tx = _make_tx(tags=["work", "demo2026"])
         decoded = _build_export_csv([tx]).decode("utf-8-sig")
-        assert "#italy2026 #work" in decoded
+        assert "#demo2026 #work" in decoded
 
     def test_empty_tags_field(self):
         tx = _make_tx(tags=[])
@@ -103,6 +109,10 @@ class TestBuildExportCsv:
         tx = _make_tx(recur_id="rcr1")
         decoded = _build_export_csv([tx]).decode("utf-8-sig")
         assert "rcr1" in decoded
+
+    def test_archived_account_is_preserved(self):
+        decoded = _build_export_csv([_make_tx(source_account="closed_uah", currency="UAH")]).decode("utf-8-sig")
+        assert "closed_uah" in decoded
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +144,7 @@ class TestHandleExport:
         assert args[2] == "transactions_all.csv"
         decoded = args[3].decode("utf-8-sig")
         assert decoded.splitlines() == [
-            "date,timestamp,tx_type,amount,currency,description,category,category_id,account,tags,recur_id"
+            "date,timestamp,tx_type,amount,currency,description,category,category_id,account,tags,recur_id,subcategory,report_name"
         ]
         assert kwargs["caption"] == "0 transaction(s)"
 

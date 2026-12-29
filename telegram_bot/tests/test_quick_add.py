@@ -62,6 +62,12 @@ def test_unknown_account_error() -> None:
     assert result.error_code == "unknown_account"
 
 
+def test_archived_account_error() -> None:
+    result = parse_quick_add_detailed("100 coffee @closed_uah")
+    assert result.transaction is None
+    assert result.error_code == "archived_account"
+
+
 def test_unsupported_currency_error() -> None:
     result = parse_quick_add_detailed("25 GBP Coffee")
     assert result.transaction is None
@@ -98,15 +104,15 @@ def test_extract_tags_single() -> None:
 
 
 def test_extract_tags_multiple_sorted_deduped() -> None:
-    cleaned, tags = extract_tags("#trip #italy2026 dinner #trip")
+    cleaned, tags = extract_tags("#trip #demo2026 dinner #trip")
     assert cleaned == "dinner"
-    assert tags == ["italy2026", "trip"]
+    assert tags == ["demo2026", "trip"]
 
 
 def test_extract_tags_lowercases_and_strips_punct() -> None:
-    cleaned, tags = extract_tags("flight #Italy2026! #Work-Trip")
+    cleaned, tags = extract_tags("flight #Demo2026! #Work-Trip")
     assert cleaned == "flight"
-    assert tags == ["italy2026", "work-trip"]
+    assert tags == ["demo2026", "work-trip"]
 
 
 def test_extract_tags_drops_pure_punct() -> None:
@@ -129,10 +135,10 @@ def test_quick_add_extracts_tags() -> None:
 
 
 def test_quick_add_multiple_tags() -> None:
-    tx = parse_quick_add("80 EUR dinner #italy2026 #trip")
+    tx = parse_quick_add("80 EUR dinner #demo2026 #trip")
     assert tx is not None
     assert tx.description == "dinner"
-    assert tx.tags == ["italy2026", "trip"]
+    assert tx.tags == ["demo2026", "trip"]
 
 
 def test_quick_add_only_tags_no_description() -> None:

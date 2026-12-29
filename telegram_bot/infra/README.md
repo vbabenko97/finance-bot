@@ -25,8 +25,7 @@ Required env: `TELEGRAM_BOT_TOKEN`, `WEBHOOK_SECRET_TOKEN`.
    a token rotation).
 3. `scripts/set_commands.sh` — registers the bot's command list with Telegram.
 
-See [../../docs/bot_setup.md](../../docs/bot_setup.md) for the full runbook and
-deploy checklist.
+See the [deployment instructions](../../README.md#deploy-your-own) for Git checks, secret rotation and deployment verification.
 
 ## Local-only / gitignored
 

@@ -97,6 +97,27 @@ class TestHandlePortfolio:
         assert "No balances set" in mock_send.call_args[0][2]
 
     @patch("telegram_bot.bot.telegram_api.send_message")
+    @patch(
+        "telegram_bot.storage.dynamodb.get_fx_rates",
+        return_value={"USD": 1.0, "UAH": 41.0, "EUR": 0.92},
+    )
+    @patch(
+        "telegram_bot.storage.dynamodb.get_balances",
+        return_value=[
+            AccountBalance("closed_uah", "UAH", 500_000, "2026-04-10T12:00:00+00:00"),
+            AccountBalance("bank_uah_1", "UAH", 100_000, "2026-04-10T12:00:00+00:00"),
+        ],
+    )
+    def test_hides_archived_balance(self, mock_balances, mock_fx_cache, mock_send):
+        from telegram_bot.bot.commands import handle_portfolio
+
+        handle_portfolio("token", 123, 456, "/portfolio", {})
+
+        text = mock_send.call_args[0][2]
+        assert "Bank UAH 1" in text
+        assert "Closed UAH" not in text
+
+    @patch("telegram_bot.bot.telegram_api.send_message")
     @patch("telegram_bot.storage.dynamodb.cache_fx_rates")
     @patch(
         "telegram_bot.bot.commands._fetch_fx_rates",
@@ -140,3 +161,26 @@ class TestHandlePortfolio:
         text = mock_send.call_args[0][2]
         assert "Net worth:" in text
         assert "Rates cached up to 24h" in text
+
+
+class TestHandleBalance:
+    @patch("telegram_bot.bot.telegram_api.send_message")
+    @patch(
+        "telegram_bot.storage.dynamodb.get_fx_rates",
+        return_value={"USD": 1.0, "UAH": 41.0, "EUR": 0.92},
+    )
+    @patch(
+        "telegram_bot.storage.dynamodb.get_balances",
+        return_value=[
+            AccountBalance("closed_uah", "UAH", 500_000, "2026-04-10T12:00:00+00:00"),
+            AccountBalance("bank_uah_1", "UAH", 100_000, "2026-04-10T12:00:00+00:00"),
+        ],
+    )
+    def test_hides_archived_balance(self, mock_balances, mock_fx_cache, mock_send):
+        from telegram_bot.bot.commands import handle_balance
+
+        handle_balance("token", 123, 456, "/balance", {})
+
+        text = mock_send.call_args[0][2]
+        assert "Bank UAH 1" in text
+        assert "Closed UAH" not in text

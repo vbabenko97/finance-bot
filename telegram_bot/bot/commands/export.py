@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import Any
 
 from telegram_bot.bot import telegram_api
+from telegram_bot.config.merchants import report_name
 from telegram_bot.storage import dynamodb
 from telegram_bot.storage.models import MINOR_UNIT_FACTOR, Transaction
 
@@ -25,6 +26,8 @@ _EXPORT_COLUMNS = [
     "account",
     "tags",
     "recur_id",
+    "subcategory",
+    "report_name",
 ]
 
 
@@ -49,6 +52,8 @@ def _build_export_csv(transactions: list[Transaction]) -> bytes:
                 tx.source_account,
                 " ".join(f"#{t}" for t in sorted(tx.tags)),
                 tx.recur_id,
+                tx.subcategory,
+                report_name(tx.description, tx.category, tx.subcategory),
             ]
         )
     return buf.getvalue().encode("utf-8-sig")

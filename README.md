@@ -1,14 +1,14 @@
 # finance-bot
 
-A Telegram bot that turns personal-finance entry into a 10-second daily habit. Single-user, serverless, ~33 KB Lambda zip.
+A single-user Telegram bot and local web tracker for recording expenses, transfers and income. The bot runs on AWS Lambda. Both interfaces use the same DynamoDB table.
 
-> This is the sanitized open-source skeleton extracted from a real production bot. The original repo is private because it carries years of personal transactions. The code here is the same; only the data, taxonomy, and account labels have been replaced with generic equivalents.
+The repository includes sample accounts and synthetic test transactions. Configure your own accounts in [accounts.py](telegram_bot/config/accounts.py) before deployment. Keep credentials, statements, exports and real account details out of Git.
 
 ## What it does
 
-- **Quick-add free-text**: `15 Billa`, `25 USD Netflix`, `100 UAH coffee @bank_uah_1` — single-message expense entry with auto-categorisation and an inline Undo.
+- **Quick-add free-text**: `15 Groceries`, `25 USD Netflix`, `100 UAH coffee @bank_uah_1` — single-message expense entry with auto-categorisation and an inline Undo.
 - **Step-by-step `/add`** when you want a guided flow.
-- **Tagged transactions**: `#italy2026 #trip` collapses cross-cutting analytics like "all transactions tagged italy2026" via `/search -t`.
+- **Tagged transactions**: `#demo2026 #trip` collapses cross-cutting analytics like "all transactions tagged demo2026" via `/search -t`.
 - **`/edit n`** for in-place transaction editing (one field per session) with atomic balance reconciliation across accounts.
 - **`/transfer <amt> <from> <to>`** records paired ledger entries linked through a `paired_tx_sk` reference; same-currency and cross-currency both handled via the FX cache.
 - **`/summary [YYYY-MM]`** — monthly digest: spend, income, net, top categories, top merchants, vs-previous-month delta, projected end-of-month pace.
@@ -17,6 +17,16 @@ A Telegram bot that turns personal-finance entry into a 10-second daily habit. S
 - **Proactive pace alerts**: same cron checks budgeted categories and pings if projected spend will overshoot the limit by more than 10%.
 - **`/export [YYYY-MM]`** ships a UTF-8 CSV via Telegram's `sendDocument` (stdlib multipart, no extra deps).
 - **`/portfolio`** + **`/balance`** with FX normalisation across UAH, USD, EUR, USDT, USDC, BTC.
+
+## Accounts and reporting
+
+Keep an account in `ACCOUNTS` and add its ID to `ARCHIVED_ACCOUNTS` to close it. Choose an active default for its currency. History, search and exports retain old transactions. New entries and transfers require active accounts. The scheduler skips recurring payments on archived accounts without advancing their dates.
+
+The tracker includes accounts in `ILLIQUID_ACCOUNTS` in net worth but excludes them from available assets. Available assets are shown before debts.
+
+In `/summary` and the tracker, refunds reduce total spending. Category totals and the needs and wants buckets stay gross because a refund has no link to the original purchase. The 50/30/20 shares can therefore add up to more than 100%.
+
+Both `/export` and the transaction snapshot end with `subcategory` and `report_name`. For example, a subscription with service `Example Music` and description `Premium` appears as `Example Music — Premium` in reports. Stored descriptions stay unchanged.
 
 ## Architecture
 
@@ -59,7 +69,7 @@ telegram_bot/
 │   ├── accounts.py      — account inventory (generic in this public copy)
 │   ├── categories.py    — flat category taxonomy
 │   └── merchants.py     — merchant alias canonicalisation for /summary grouping
-├── scripts/             — local snapshot export and deployment drift checks
+├── scripts/             — snapshot export, statement reconciliation and deployment checks
 ├── tests/               — pytest + moto, golden-path and double-execution coverage
 └── infra/
     ├── *.tf             — Lambda, API Gateway v2, DynamoDB, IAM, EventBridge, SNS, CloudWatch alarms
@@ -71,10 +81,13 @@ No pip dependencies in the deployed zip beyond what Lambda's runtime already pro
 ## Tests
 
 ```bash
+python -m pip install -r telegram_bot/requirements-dev.txt ruff==0.15.0
 make test     # pytest
 make lint     # ruff
-make check    # both
+make check    # lint, tests and formatting
 ```
+
+Use Python 3.11 or 3.12. Install Node.js and Chrome or Chromium to run all tracker tests. Tests that require a missing runtime skip automatically.
 
 Tests use `moto` to fake DynamoDB, `unittest.mock.patch` to stub the Telegram client. Notable coverage:
 
@@ -85,21 +98,23 @@ Tests use `moto` to fake DynamoDB, `unittest.mock.patch` to stub the Telegram cl
 
 ## Local web tracker
 
-A Ukrainian-language browser UI provides queued transaction entry, paired
-transfers, account reconciliation, subscriptions, and 2026 monthly/YTD and
-50/30/20 views. It uses the same DynamoDB storage layer as the bot.
+The Ukrainian tracker reads and writes your live DynamoDB table. Configure AWS credentials, `AWS_DEFAULT_REGION` and `DYNAMODB_TABLE_NAME` for your deployment. Run these commands from the repository root in the Python environment used for tests. Replace the example ID with your Telegram user ID.
 
 ```bash
-FINANCE_USER_ID=12345 python tools/tracker/server.py
-# Open http://127.0.0.1:8791/ (replace 12345 with your Telegram user id)
+export FINANCE_USER_ID=12345
+make tracker
 ```
 
-Configure AWS credentials, region, and `DYNAMODB_TABLE_NAME` for your deployment.
-The server binds only to localhost and has no authentication; do not expose it
-through a public proxy. Queued transactions are stored in browser local storage
-and written when you click Sync; subscription changes save immediately. Missing
-FX cache entries trigger a rate refresh. The tracker source is in `tools/tracker/`
-and is excluded from the Lambda package.
+Open http://127.0.0.1:8791/. The server has no authentication. Keep it on localhost. Opening the page can refresh a missing FX cache. The tracker can use cached rates beyond their 24-hour TTL until DynamoDB deletes them.
+
+For an IAM user with one MFA device, run `make tracker-mfa` and enter the code in the terminal. The temporary credentials stay in the process. Restart the tracker when they expire.
+
+On macOS, install the dependencies in `.venv`, create `config/private/` and save only your numeric Telegram ID in the ignored file `config/private/tracker-user-id`. Double-click `Start Tracker.command` to use MFA and open port 8792. Each port has its own browser queue.
+
+- **Додати** stores transactions and transfers in this browser until you press **Синхронізувати**. New entries made during sync wait for the next batch. If a reply is lost, check history before retrying. Retry the existing row to reuse its ID.
+- **Огляд** shows annual and monthly totals. Months without records leave gaps. Select a month or category to see its transactions.
+- **Підписки** saves and deletes subscriptions immediately. It never books charges automatically.
+- **Історія** filters by date, category, account, type and original amount. Manual search terms stay out of the URL.
 
 ## Local snapshot export
 
@@ -118,6 +133,18 @@ year filter. Exported files contain private financial data; keep custom output
 directories outside version control. The drift checker compares local bot code
 with the deployed Lambda without changing AWS resources.
 
+## Reconcile a statement
+
+With the same AWS and Telegram settings, compare a local bank CSV against the ledger. The command reads DynamoDB and prints financial details, including unmatched descriptions. Keep the input and terminal output private.
+
+```bash
+python -m telegram_bot.scripts.reconcile_statement exports/statement.csv --account bank_usd_1
+```
+
+Use a UTF-8 CSV with a header. Column 1 holds the date in `DD.MM.YYYY` format with optional `HH:MM:SS`, column 2 the description, column 4 the signed amount and column 10 the balance. The column 4 header must include the currency in parentheses, for example `(USD)`. Without `--account`, the script uses the default account for that currency.
+
+The script matches equal amounts up to seven days apart. Check the monthly gaps even if the final gap is zero, since differences can cancel out. Exit codes are 0 for a zero final gap, 1 for a remaining gap and 2 for an input or AWS error.
+
 ## Deploy your own
 
 You'll need: AWS account, Terraform ≥ 1.5, a Telegram bot token from BotFather, your Telegram user id.
@@ -127,14 +154,14 @@ cd telegram_bot/infra
 cp terraform.tfvars.example terraform.tfvars
 # Edit terraform.tfvars: set allowed_user_id and aws_region
 
-export TELEGRAM_BOT_TOKEN=<your bot token>
-export WEBHOOK_SECRET_TOKEN=<a random 32+ char string>
+# Set TELEGRAM_BOT_TOKEN and WEBHOOK_SECRET_TOKEN securely in the environment.
+# Use a random string of at least 32 characters for the webhook secret.
 ./scripts/deploy.sh         # packages Lambda, applies Terraform, writes SSM SecureStrings
 ./scripts/set_webhook.sh    # registers the webhook with Telegram
 ./scripts/set_commands.sh   # populates the / autocomplete menu
 ```
 
-`deploy.sh` runs a pre-flight against Telegram's `getMe` before overwriting any secret in SSM, and refuses to silently rotate the webhook secret unless `ALLOW_SECRET_ROTATION=1` is set. (That hardening exists because the author once shipped wrong env vars and bricked the bot for an hour. The pre-flight is now load-bearing.)
+`deploy.sh` requires a clean `telegram_bot/` directory and a commit present on a remote branch unless you set `ALLOW_DIRTY_DEPLOY=1`. It validates the bot token with Telegram before updating SSM. Rotating an existing webhook secret requires `ALLOW_SECRET_ROTATION=1`. Run `make check-deploy` from the repository root to compare the deployed package with local code.
 
 ## Design choices worth pointing out
 

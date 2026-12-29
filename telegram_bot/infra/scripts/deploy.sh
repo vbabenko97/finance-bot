@@ -4,6 +4,22 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INFRA_DIR="$(dirname "$SCRIPT_DIR")"
 
+# Require a clean bot tree and a commit present on a remote branch.
+if [ "${ALLOW_DIRTY_DEPLOY:-}" != "1" ]; then
+  DIRTY=$(git -C "$INFRA_DIR/.." status --porcelain -- .)
+  if [ -n "$DIRTY" ]; then
+    echo "ERROR: telegram_bot/ has uncommitted changes:" >&2
+    echo "$DIRTY" >&2
+    echo "  Commit and push them, or re-run with ALLOW_DIRTY_DEPLOY=1 to deploy anyway." >&2
+    exit 1
+  fi
+  if [ -z "$(git -C "$INFRA_DIR" branch -r --contains HEAD)" ]; then
+    echo "ERROR: HEAD is not on any remote branch." >&2
+    echo "  Push it, or re-run with ALLOW_DIRTY_DEPLOY=1 to deploy anyway." >&2
+    exit 1
+  fi
+fi
+
 : "${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN env var}"
 : "${WEBHOOK_SECRET_TOKEN:?Set WEBHOOK_SECRET_TOKEN env var}"
 
@@ -22,8 +38,7 @@ BOT_USERNAME=$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['resul
 }
 echo "Bot validated: @$BOT_USERNAME"
 
-# Warn if WEBHOOK_SECRET_TOKEN differs from current SSM value. Rotating the
-# secret silently is what caused the May 11 outage; force an explicit ack.
+# Require explicit approval to rotate an existing webhook secret.
 CURRENT_SECRET=$(aws ssm get-parameter \
   --name /finance-bot/webhook_secret_token \
   --with-decryption \

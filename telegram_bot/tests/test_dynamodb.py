@@ -229,12 +229,12 @@ def test_fx_rates_cache(dynamodb_table) -> None:
 
 def test_transaction_tags_round_trip(dynamodb_table) -> None:
     tx = _make_tx(tx_id="tagged1", timestamp="2025-01-15T12:00:00+00:00")
-    tx.tags = ["work", "italy2026", "trip"]
+    tx.tags = ["work", "demo2026", "trip"]
     dynamodb.add_transaction(USER_ID, tx, update_id=6001)
 
     fetched = dynamodb.get_transaction_by_key(USER_ID, tx.timestamp, tx.tx_id)
     assert fetched is not None
-    assert fetched.tags == ["italy2026", "trip", "work"]
+    assert fetched.tags == ["demo2026", "trip", "work"]
 
 
 def test_transaction_tags_omitted_when_empty(dynamodb_table) -> None:
@@ -345,11 +345,11 @@ def test_update_transaction_tags_set_and_clear(dynamodb_table) -> None:
     tx = _make_tx(tx_id="up5", signed_amount_minor=-4000)
     dynamodb.add_transaction(USER_ID, tx, update_id=7401)
 
-    tagged = _copy_tx(tx, tags=["work", "italy2026"])
+    tagged = _copy_tx(tx, tags=["work", "demo2026"])
     assert dynamodb.update_transaction(USER_ID, tx, tagged, update_id=7402) is True
     fetched = dynamodb.get_transaction_by_key(USER_ID, tx.timestamp, tx.tx_id)
     assert fetched is not None
-    assert fetched.tags == ["italy2026", "work"]
+    assert fetched.tags == ["demo2026", "work"]
 
     cleared = _copy_tx(tagged, tags=[])
     assert dynamodb.update_transaction(USER_ID, tagged, cleared, update_id=7403) is True

@@ -2,7 +2,13 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from telegram_bot.bot.conversation import _apply_edit, handle_edit_callback, handle_edit_start
+from telegram_bot.bot.conversation import (
+    _apply_edit,
+    _make_state,
+    handle_add_callback,
+    handle_edit_callback,
+    handle_edit_start,
+)
 from telegram_bot.storage import dynamodb
 from telegram_bot.storage.models import Transaction
 
@@ -59,6 +65,12 @@ class TestApplyEdit:
         assert new.description == "new"
         assert new.amount_minor == old.amount_minor
 
+    def test_archived_account_keeps_history_editable(self):
+        old = _make_tx(source_account="closed_uah", currency="UAH", description="old")
+        new = _apply_edit(old, {"new_description": "new"})
+        assert new.source_account == "closed_uah"
+        assert new.description == "new"
+
     def test_category_only(self):
         old = _make_tx(category="dining", category_display="Кафе та ресторани")
         new = _apply_edit(old, {"new_category": "groceries", "new_category_display": "Продукти"})
@@ -90,8 +102,8 @@ class TestApplyEdit:
 
     def test_tags_only(self):
         old = _make_tx(tags=["old_tag"])
-        new = _apply_edit(old, {"new_tags": ["work", "italy2026"]})
-        assert new.tags == ["italy2026", "work"]
+        new = _apply_edit(old, {"new_tags": ["work", "demo2026"]})
+        assert new.tags == ["demo2026", "work"]
 
     def test_tags_clear(self):
         old = _make_tx(tags=["one"])
@@ -216,6 +228,38 @@ class TestEditFlow:
 
     @patch("telegram_bot.bot.telegram_api.answer_callback")
     @patch("telegram_bot.bot.telegram_api.edit_message")
+    def test_stale_archived_account_confirmation_is_rejected(self, mock_edit, mock_answer, dynamodb_table):
+        tx = _make_tx()
+        dynamodb.add_transaction(USER_ID, tx, update_id=8202)
+        dynamodb.set_conv_state(
+            USER_ID,
+            _make_state(
+                "EDIT_CONFIRM",
+                {"edit_tx_sk": f"TX#{tx.timestamp}#{tx.tx_id}", "new_account": "closed_uah"},
+            ),
+        )
+
+        handle_edit_callback("token", 123, USER_ID, "c3", "edit:confirm", {"message_id": 500})
+
+        assert dynamodb.get_conv_state(USER_ID) is None
+        fetched = dynamodb.get_transaction_by_key(USER_ID, tx.timestamp, tx.tx_id)
+        assert fetched is not None
+        assert fetched.source_account == "bank_eur_2"
+        assert "archived" in mock_edit.call_args[0][3].lower()
+
+    @patch("telegram_bot.bot.telegram_api.answer_callback")
+    @patch("telegram_bot.bot.telegram_api.edit_message")
+    def test_stale_archived_add_confirmation_is_rejected(self, mock_edit, mock_answer, dynamodb_table):
+        dynamodb.set_conv_state(USER_ID, _make_state("CONFIRM", {"source_account": "closed_uah"}))
+
+        handle_add_callback("token", 123, USER_ID, "c4", "add:confirm", {"message_id": 501})
+
+        assert dynamodb.get_conv_state(USER_ID) is None
+        assert dynamodb.get_transactions(USER_ID) == []
+        assert "archived" in mock_edit.call_args[0][3].lower()
+
+    @patch("telegram_bot.bot.telegram_api.answer_callback")
+    @patch("telegram_bot.bot.telegram_api.edit_message")
     @patch("telegram_bot.bot.telegram_api.send_message_with_keyboard")
     @patch("telegram_bot.bot.telegram_api.send_message")
     def test_clear_tags_button_clears_and_commits(
@@ -226,7 +270,7 @@ class TestEditFlow:
         mock_answer,
         dynamodb_table,
     ):
-        tx = _make_tx(tags=["work", "italy2026"])
+        tx = _make_tx(tags=["work", "demo2026"])
         dynamodb.add_transaction(USER_ID, tx, update_id=8401)
         tx_sk = f"TX#{tx.timestamp}#{tx.tx_id}"
 

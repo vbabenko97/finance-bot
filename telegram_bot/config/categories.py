@@ -44,13 +44,14 @@ CATEGORIES: dict[str, dict[str, str]] = {
     "asset_buy": {"display_name": "Купівля активів", "mode": "movement"},
     "loan_out": {"display_name": "Позика", "mode": "movement"},
     "loan_in": {"display_name": "Позика (отримана)", "mode": "movement"},
+    "balance_adjustment": {"display_name": "Коригування балансу", "mode": "movement"},
     "opening_balance": {"display_name": "Початковий баланс", "mode": "movement"},
 }
 
 # 50/30/20 buckets. Only consumption categories get a bucket: income is the
 # denominator the rule is measured against, and movement is money changing places
 # rather than being spent, so it is excluded from the rule entirely.
-# Savings is derived (income - needs - wants), not a bucket — nothing maps to it.
+# Savings is derived (income - needs - wants + refunds), not a bucket — nothing maps to it.
 CATEGORY_BUCKET: dict[str, str] = {
     # needs
     "groceries": "needs",
@@ -78,6 +79,9 @@ CATEGORY_BUCKET: dict[str, str] = {
     "adult_services": "wants",
     "unknown": "wants",
 }
+
+# Refunds reduce total spending. They carry no link to the original category.
+SPENDING_OFFSET_CATEGORIES: frozenset[str] = frozenset({"refund"})
 
 CATEGORY_KEYWORDS: dict[str, list[str]] = {
     "groceries": [
@@ -207,6 +211,7 @@ CATEGORY_KEYWORDS: dict[str, list[str]] = {
         "зарплат",
         "робота",
     ],
+    "refund": ["повернення", "refund"],
     "cashback": [
         "кешбек",
         "cashback",

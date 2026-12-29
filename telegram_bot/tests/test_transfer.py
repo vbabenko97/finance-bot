@@ -38,6 +38,12 @@ class TestTransferParsing:
         assert "Unknown account: fake_acc" in mock_send.call_args[0][2]
 
     @patch("telegram_bot.bot.telegram_api.send_message")
+    def test_archived_account_rejected(self, mock_send, dynamodb_table):
+        handle_transfer("token", 123, USER_ID, "/transfer 100 closed_uah cash_uah", {})
+        assert "archived" in mock_send.call_args[0][2].lower()
+        assert dynamodb.get_transactions(USER_ID) == []
+
+    @patch("telegram_bot.bot.telegram_api.send_message")
     def test_same_from_and_to_rejected(self, mock_send, dynamodb_table):
         handle_transfer("token", 123, USER_ID, "/transfer 100 bank_uah_1 bank_uah_1", {})
         assert "must differ" in mock_send.call_args[0][2]

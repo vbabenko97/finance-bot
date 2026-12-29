@@ -59,6 +59,11 @@ class TestParseSearchArgs:
         assert err is None
         assert filters == {"account": "bank_uah_1"}
 
+    def test_archived_account_flag_keeps_history_searchable(self):
+        filters, err = _parse_search_args("-a closed_uah")
+        assert err is None
+        assert filters == {"account": "closed_uah"}
+
     def test_date_flag_month(self):
         filters, err = _parse_search_args("-d 2026-03")
         assert err is None
@@ -120,14 +125,14 @@ class TestParseSearchArgs:
         assert filters == {"tag": "work"}
 
     def test_tag_flag_normalizes(self):
-        filters, err = _parse_search_args("-t #Italy2026!")
+        filters, err = _parse_search_args("-t #Demo2026!")
         assert err is None
-        assert filters == {"tag": "italy2026"}
+        assert filters == {"tag": "demo2026"}
 
     def test_multiple_tag_flags_sorted(self):
-        filters, err = _parse_search_args("-t trip -t italy2026")
+        filters, err = _parse_search_args("-t trip -t demo2026")
         assert err is None
-        assert filters == {"tag": "italy2026,trip"}
+        assert filters == {"tag": "demo2026,trip"}
 
     def test_tag_flag_invalid_value(self):
         _filters, err = _parse_search_args("-t !!!")
@@ -224,15 +229,15 @@ class TestMatchTransaction:
         assert _match_transaction(tx, {"tag": "work"}) is False
 
     def test_tag_or_semantics(self):
-        # Filter "italy2026,trip" matches if tx has either tag (OR).
+        # Filter "demo2026,trip" matches if tx has either tag (OR).
         tx = _make_tx(tags=["trip"])
-        assert _match_transaction(tx, {"tag": "italy2026,trip"}) is True
+        assert _match_transaction(tx, {"tag": "demo2026,trip"}) is True
 
-        tx2 = _make_tx(tags=["italy2026"])
-        assert _match_transaction(tx2, {"tag": "italy2026,trip"}) is True
+        tx2 = _make_tx(tags=["demo2026"])
+        assert _match_transaction(tx2, {"tag": "demo2026,trip"}) is True
 
         tx3 = _make_tx(tags=["other"])
-        assert _match_transaction(tx3, {"tag": "italy2026,trip"}) is False
+        assert _match_transaction(tx3, {"tag": "demo2026,trip"}) is False
 
 
 # ---------------------------------------------------------------------------
@@ -264,11 +269,11 @@ class TestFormatSearchResults:
         assert "date: 2026-03" in result
 
     def test_tag_filter_in_header(self):
-        result = format_search_results([], 0, {"tag": "italy2026,trip"})
-        assert "tags: #italy2026 #trip" in result
+        result = format_search_results([], 0, {"tag": "demo2026,trip"})
+        assert "tags: #demo2026 #trip" in result
 
     def test_tagged_tx_renders_tag_line(self):
-        tx = _make_tx(description="Lunch", tags=["work", "italy2026"])
+        tx = _make_tx(description="Lunch", tags=["work", "demo2026"])
         result = format_search_results([tx], 1, {"tag": "work"})
-        assert "#italy2026" in result
+        assert "#demo2026" in result
         assert "#work" in result

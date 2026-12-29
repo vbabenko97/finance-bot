@@ -19,6 +19,15 @@ ACCOUNTS: dict[str, tuple[str, str]] = {
     "crypto_usdc": ("Crypto USDC", "USDC"),
     "crypto_eur": ("Crypto EUR", "EUR"),
     "loans_eur": ("Loans (EUR)", "EUR"),
+    "fixed_eur": ("Fixed deposit EUR", "EUR"),
+    "closed_uah": ("Closed UAH", "UAH"),
+    "closed_usd": ("Closed USD", "USD"),
+}
+
+ARCHIVED_ACCOUNTS: frozenset[str] = frozenset({"closed_uah", "closed_usd"})
+ILLIQUID_ACCOUNTS: frozenset[str] = frozenset({"fixed_eur"})
+ACTIVE_ACCOUNTS: dict[str, tuple[str, str]] = {
+    account_id: account for account_id, account in ACCOUNTS.items() if account_id not in ARCHIVED_ACCOUNTS
 }
 
 DEFAULT_ACCOUNTS: dict[str, str] = {
@@ -42,6 +51,8 @@ ACCOUNT_GROUPS: dict[str, list[str]] = {
         "bank_usd_2",
         "bank_eur_2",
         "bank_eur_3",
+        "closed_uah",
+        "closed_usd",
     ],
     "Cash": [
         "cash_uah",
@@ -54,6 +65,7 @@ ACCOUNT_GROUPS: dict[str, list[str]] = {
         "crypto_usdc",
         "crypto_eur",
     ],
+    "Deposits": ["fixed_eur"],
     "Liabilities": [
         "loans_eur",
     ],

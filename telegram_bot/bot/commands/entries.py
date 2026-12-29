@@ -7,7 +7,7 @@ from typing import Any
 
 from telegram_bot.bot import conversation, formatters, telegram_api
 from telegram_bot.bot.quick_add import QuickAddParseResult, parse_quick_add_detailed
-from telegram_bot.config.accounts import ACCOUNTS
+from telegram_bot.config.accounts import ACCOUNTS, ACTIVE_ACCOUNTS
 from telegram_bot.storage import dynamodb
 from telegram_bot.storage.models import format_amount, to_minor
 
@@ -17,6 +17,7 @@ _QUICK_ADD_ERROR_MESSAGES: dict[str, str] = {
     "missing_description": "Add a description after the amount. Example: 150 Groceries",
     "unsupported_currency": "Currency must be one of: EUR, USD, UAH, USDT, USDC, BTC",
     "unknown_account": "Unknown account after @account. Use /start to see valid examples.",
+    "archived_account": "That account is archived and cannot receive new transactions.",
     "invalid_format": "Could not parse. Try: 150 Groceries, 25 USD Netflix, or 100 coffee @bank_usd_1",
 }
 
@@ -97,8 +98,11 @@ def handle_set_balance(token: str, chat_id: int, user_id: int, text: str, messag
         return
 
     account_id = parts[1]
-    if account_id not in ACCOUNTS:
-        valid = ", ".join(sorted(ACCOUNTS))
+    if account_id not in ACTIVE_ACCOUNTS:
+        if account_id in ACCOUNTS:
+            telegram_api.send_message(token, chat_id, "That account is archived and cannot receive new balances.")
+            return
+        valid = ", ".join(sorted(ACTIVE_ACCOUNTS))
         telegram_api.send_message(token, chat_id, f"Unknown account. Valid accounts:\n{valid}")
         return
 

@@ -15,9 +15,10 @@ htmlcov/
 # Terraform
 .terraform/
 .terraform.lock.hcl
-terraform.tfstate
-terraform.tfstate.backup
-terraform.tfvars
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
 telegram_bot/infra/lambda.zip
 
 # IDE / OS
@@ -27,7 +28,13 @@ telegram_bot/infra/lambda.zip
 
 # Local secrets / overrides
 .env
-.env.local
+.env.*
+!.env.example
 
-# Local financial snapshot exports
+# Private tracker settings, bank statements and local exports
+/config/private/
 /exports/
+/data/
+*.csv
+*.xlsx
+.playwright-mcp/

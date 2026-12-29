@@ -43,13 +43,16 @@ def _parse_search_args(args: str) -> tuple[dict[str, str], str | None]:
             if field == "tag":
                 normalized = normalize_tag(value.lstrip("#"))
                 if not normalized:
-                    return {}, f"Invalid tag value: {value}"
+                    return {}, f"Invalid tag value: {formatters.escape_html(value)}"
                 tags.append(normalized)
             else:
                 filters[field] = value
             i += 2
         elif tok.startswith("-"):
-            return {}, f"Unknown flag: {tok}\nSupported: -c (category), -a (account), -d (date), -t (tag)"
+            return (
+                {},
+                f"Unknown flag: {formatters.escape_html(tok)}\nSupported: -c (category), -a (account), -d (date), -t (tag)",
+            )
         else:
             text_parts.append(tok)
             i += 1
@@ -64,11 +67,11 @@ def _parse_search_args(args: str) -> tuple[dict[str, str], str | None]:
 
     if "category" in filters and filters["category"] not in CATEGORIES:
         valid = ", ".join(sorted(CATEGORIES))
-        return {}, f"Unknown category: {filters['category']}\nValid: {valid}"
+        return {}, f"Unknown category: {formatters.escape_html(filters['category'])}\nValid: {valid}"
 
     if "account" in filters and filters["account"] not in ACCOUNTS:
         valid = ", ".join(sorted(ACCOUNTS))
-        return {}, f"Unknown account: {filters['account']}\nValid: {valid}"
+        return {}, f"Unknown account: {formatters.escape_html(filters['account'])}\nValid: {valid}"
 
     if "date" in filters and not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", filters["date"]):
         return {}, "Date must be YYYY-MM or YYYY-MM-DD"

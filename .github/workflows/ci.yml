@@ -21,12 +21,7 @@ jobs:
           cache-dependency-path: telegram_bot/requirements-dev.txt
 
       - name: Install dependencies
-        run: pip install -r telegram_bot/requirements-dev.txt
+        run: pip install -r telegram_bot/requirements-dev.txt ruff==0.15.0
 
-      - name: Lint
-        run: |
-          pip install ruff
-          ruff check telegram_bot/ tools/
-
-      - name: Run bot tests
-        run: pytest telegram_bot/tests -q
+      - name: Run lint, tests and formatting checks
+        run: make check

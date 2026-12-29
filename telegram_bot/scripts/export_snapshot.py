@@ -23,6 +23,7 @@ from pathlib import Path
 from botocore.exceptions import BotoCoreError, ClientError
 
 from telegram_bot.config.accounts import ACCOUNTS
+from telegram_bot.config.merchants import report_name
 from telegram_bot.scripts._common import DEFAULT_USER_ID, require_user_id
 from telegram_bot.storage import dynamodb
 from telegram_bot.storage.models import MINOR_UNIT_FACTOR, AccountBalance, Transaction
@@ -44,6 +45,8 @@ TX_COLUMNS = [
     "recur_id",
     "paired_tx_sk",
     "tx_id",
+    "subcategory",
+    "report_name",
 ]
 
 
@@ -76,6 +79,8 @@ def build_transactions_csv(transactions: list[Transaction]) -> bytes:
                 tx.recur_id,
                 tx.paired_tx_sk,
                 tx.tx_id,
+                tx.subcategory,
+                report_name(tx.description, tx.category, tx.subcategory),
             ]
         )
     return buf.getvalue().encode("utf-8-sig")

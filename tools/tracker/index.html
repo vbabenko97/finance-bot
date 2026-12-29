@@ -2,237 +2,707 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0c1117">
 <title>Finance Tracker</title>
 <style>
   :root {
-    --bg: #0d0f12; --panel: #14181d; --panel-2: #1a1f26; --line: #262d36;
-    --text: #e4e8ee; --dim: #7b8794; --dimmer: #4a5460;
-    --accent: #5eead4; --pos: #4ade80; --neg: #f87171; --warn: #fbbf24; --move: #818cf8;
-    --needs: #60a5fa; --wants: #c084fc; --save: #4ade80;
-    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    color-scheme: dark;
+    --bg: #0c1117; --panel: #141c25; --panel-2: #1b2531; --line: #2a3644;
+    --text: #f1f5fa; --dim: #acbbcc; --dimmer: #93a6ba;
+    --accent: #73e5c4; --pos: #73e5c4; --neg: #ffa58f; --warn: #f2c37b; --move: #b2bdfa;
+    --needs: #89bafc; --wants: #c3adf3; --save: var(--pos);
+    --field: #101820; --border: #3a4a5b; --tint: #1d3836;
+    --gap: clamp(1rem, 1.65vw, 1.5rem); --gutter: clamp(1rem, 4vw, 4rem);
+    --radius: 1.125rem; --inset: clamp(1.125rem, 2vw, 1.625rem);
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; scroll-padding-top: 6rem; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    /* Layout breakpoints follow the text size even when only the font is enlarged. */
+    container-type: inline-size;
+    font: .9375rem/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  button, input, select { font: inherit; color: inherit; min-width: 0; }
+  button, nav a {
+    display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+    cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    background: none; padding: 0; border: 0; text-decoration: none; font-weight: 550;
+  }
+  button:disabled { cursor: not-allowed; }
+  button:enabled:active, nav a:active { opacity: .76; }
+  :focus-visible, input[type=date]:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .icon { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  .num, b, strong, .trend { font-variant-numeric: tabular-nums; }
   .pos { color: var(--pos); } .neg { color: var(--neg); }
   .warn { color: var(--warn); } .dim { color: var(--dim); }
+  .wrap { width: min(80rem, 100% - 2 * var(--gutter)); margin-inline: auto; }
+  .inline { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+  .spread { justify-content: space-between; }
 
-  header {
-    position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
-    padding: 14px 24px; background: rgba(13,15,18,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line);
+  header { position: sticky; z-index: 5; top: 0; border-bottom: 1px solid var(--line); background: rgba(12,17,23,.94); backdrop-filter: blur(18px); }
+  .top { min-height: 5.5rem; display: flex; align-items: center; gap: var(--gap); padding: 1rem 0; }
+  .identity { display: flex; align-items: center; flex-wrap: wrap; gap: .625rem 1.25rem; }
+  .brand { margin: 0; display: flex; align-items: center; gap: .7rem; font-size: 1.225rem; letter-spacing: -.035em; font-weight: 650; white-space: nowrap; }
+  .brand svg { color: var(--accent); width: 2rem; height: 2rem; }
+  .networth { display: flex; flex-wrap: wrap; margin-left: auto; gap: .75rem clamp(1rem, 2.4vw, 2.25rem); align-items: baseline; }
+  .networth b { font-size: 1.125rem; font-weight: 550; letter-spacing: -.025em; }
+  .networth > div:first-child b { font-size: 1.4rem; font-weight: 650; }
+  .networth .warn { font-size: .9375rem; }
+  .nw-label { font-size: .8125rem; color: var(--dim); letter-spacing: .005em; display: block; margin-bottom: .2rem; }
+  .recon { font-size: .8125rem; font-weight: 500; border-radius: 2rem; padding: .375rem .75rem; color: var(--accent); background: var(--tint); }
+  .recon.bad { color: var(--warn); background: #372d20; }
+  .recon .icon { width: 1rem; height: 1rem; }
+  nav { display: flex; gap: clamp(1rem, 2.5vw, 2.5rem); border-bottom: 1px solid var(--line); }
+  nav a { min-height: 3.75rem; padding: 0 .25rem; color: var(--dim); border-bottom: 2px solid transparent; }
+  nav a.on { color: var(--accent); border-color: currentColor; }
+  main { padding: clamp(1.125rem, 2.2vw, 2rem) 0 max(3rem, env(safe-area-inset-bottom)); }
+  .link { font-size: .875rem; font-weight: 550; color: var(--accent); min-height: 2.5rem; }
+  .disclosure::after { content: ""; width: .42rem; height: .42rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-.1rem) rotate(45deg); }
+  .disclosure[aria-expanded=true]::after { transform: translateY(.1rem) rotate(225deg); }
+  #balances-toggle, #toggle-extra, #jump-queue, #jump-sub { display: none; }
+  .grid, #tab-overview, .aside { display: grid; gap: var(--gap); }
+  .grid > *, .row > *, .aside, .panel, form, #entry > * { min-width: 0; }
+  #entry-side { align-self: stretch; grid-template-rows: min-content auto; }
+  .entry-layout { grid-template-columns: minmax(25rem, 43fr) minmax(0, 57fr); align-items: start; }
+  .subs-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(22rem, 32%); align-items: start;
+    min-width: 0; margin: 0; padding: 0; border: 0;
   }
-  .brand { font-weight: 650; letter-spacing: .04em; text-transform: uppercase; font-size: 12px; color: var(--accent); }
-  .networth { display: flex; gap: 22px; margin-left: auto; align-items: baseline; }
-  .networth b { font-size: 19px; font-weight: 600; }
-  .nw-label { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--dimmer); display: block; }
-  .recon {
-    display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px;
-    font-size: 12px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; color: var(--dim);
-  }
-  .recon.ok { border-color: #1e4a35; color: var(--pos); }
-  .recon.bad { border-color: #4a3a1e; color: var(--warn); }
+  .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .panel { padding: var(--inset); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; }
+  h2, h3 { margin: 0; line-height: 1.25; font-weight: 620; letter-spacing: -.022em; }
+  h2 { font-size: 1.25rem; }
+  h3 { font-size: 1rem; }
+  .panel > h2, .section-head { margin-bottom: 1.25rem; }
+  .sub { font-size: .875rem; font-weight: 450; color: var(--dim); letter-spacing: 0; }
+  .note { font-size: .875rem; color: var(--dim); line-height: 1.55; }
+  .note b { color: var(--text); }
+  .detail { margin-top: 1rem; }
+  .notice { margin-bottom: var(--gap); padding: 1rem; border-radius: .75rem; background: var(--panel); }
+  .notice.error, .error-text { color: var(--neg); }
+  .error-text { margin: 0; font-size: .875rem; }
+  .error-text:empty, #sync-status:empty, #entry-feedback:empty { display: none; }
+  #entry-feedback { color: var(--pos); font-size: .875rem; text-align: center; margin-top: -.5rem; }
 
-  nav { display: flex; gap: 2px; padding: 0 24px; border-bottom: 1px solid var(--line); }
-  nav button {
-    background: none; border: 0; border-bottom: 2px solid transparent; color: var(--dim);
-    padding: 12px 16px; cursor: pointer; font-size: 13px; font-weight: 500;
-  }
-  nav button:hover { color: var(--text); }
-  nav button.on { color: var(--text); border-bottom-color: var(--accent); }
-
-  main { padding: 24px; max-width: 1500px; }
-  section[hidden] { display: none; }
-  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--dimmer); margin: 0 0 12px; font-weight: 600; }
-  h2 .sub { text-transform: none; letter-spacing: 0; color: var(--dimmer); font-weight: 400; }
-
-  .grid { display: grid; gap: 16px; }
-  .cols { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
-
-  .kpi { display: flex; gap: 28px; flex-wrap: wrap; }
-  .kpi > div { min-width: 110px; }
-  .kpi b { display: block; font-size: 21px; font-weight: 600; font-family: var(--mono); }
-
-  .acct { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); }
-  .acct:last-child { border-bottom: 0; }
-  .acct .nm { font-size: 13px; }
-  .acct .id { font-size: 10px; color: var(--dimmer); font-family: var(--mono); }
-  .acct.off .bal { color: var(--warn); }
-
-  table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--dimmer); font-weight: 600; padding: 8px; border-bottom: 1px solid var(--line); }
-  td { padding: 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
-  tbody tr:hover { background: var(--panel-2); }
-  td.r, th.r { text-align: right; }
-  tr.total td { font-weight: 650; border-top: 1px solid var(--dim); border-bottom: 0; }
-  tr.off td { opacity: .45; }
-
-  .pill { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 10px; background: var(--panel-2); color: var(--dim); border: 1px solid var(--line); }
-  .pill.movement { color: var(--move); border-color: #2e3260; }
-  .pill.income { color: var(--pos); border-color: #1e4a35; }
-
-  form { display: grid; gap: 12px; }
-  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
-  label { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--dimmer); margin-bottom: 5px; font-weight: 600; }
+  #composer { display: contents; }
+  #entry:has(#cancel-edit:not([hidden])) [type=submit] svg { display: none; }
+  form, #w-transfer { display: grid; gap: 1.125rem; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 1rem; }
+  label { display: block; margin-bottom: .375rem; font-size: .875rem; font-weight: 500; color: #c3cfdb; }
   input, select {
-    width: 100%; padding: 9px 11px; background: var(--panel-2); color: var(--text);
-    border: 1px solid var(--line); border-radius: 7px; font-size: 13px; font-family: inherit;
+    width: 100%; min-height: 2.875rem; background: var(--field); padding: .625rem .875rem;
+    border: 1px solid var(--border); border-radius: .625rem;
   }
-  input:focus, select:focus { outline: none; border-color: var(--accent); }
-  input.num { font-family: var(--mono); }
-  input[type=checkbox] { width: auto; }
+  input::placeholder { color: var(--dimmer); opacity: 1; }
+  input:focus, select:focus { border-color: var(--accent); }
+  input:read-only:not([type=checkbox]) { color: var(--dim); background: var(--panel-2); }
+  input[type=date] { display: block; appearance: none; text-align: left; }
+  select {
+    appearance: none; padding-right: 2rem;
+    background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23acbbcc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") right .7rem center / 1rem no-repeat;
+  }
+  .money { position: relative; }
+  .money input { font-size: 1.125rem; font-weight: 550; line-height: 1.25; padding-right: 4rem; }
+  .money label span { position: absolute; right: .875rem; bottom: 1.4375rem; transform: translateY(50%); pointer-events: none; font-size: .8125rem; color: var(--dim); }
+  .check { display: flex; gap: .65rem; align-items: center; margin: 0; cursor: pointer; min-height: 2rem; }
+  input[type=checkbox] { width: 1.125rem; height: 1.125rem; min-height: 0; accent-color: var(--accent); margin: 0; }
+  .seg { display: flex; gap: .2rem; padding: .25rem; background: var(--field); border-radius: .75rem; }
+  .seg button { padding: .5rem .75rem; border-radius: .5rem; font-size: .875rem; color: var(--dim); }
+  .seg .on { background: #2c3b4b; color: var(--text); }
+  .entry-heading { margin-bottom: 1rem; }
+  #kind { margin-bottom: 1rem; }
+  .amount-field input { min-height: 3.75rem; font-weight: 600; font-size: 1.75rem; letter-spacing: -.025em; padding-inline: 1rem 5rem; }
+  .amount-field label span { font-size: 1rem; bottom: 1.875rem; right: 1rem; }
+  .entry-basics { grid-template-columns: minmax(0, 1fr) 9.5rem; }
+  #entry:has(#date-options:not([hidden])) #f-date { border-color: var(--warn); color: var(--warn); }
+  #date-options { margin-top: -.25rem; gap: .75rem; }
+  #date-options .check { flex: 1 1 11rem; min-height: 2.75rem; }
+  #keep-date { flex-shrink: 0; }
+  #date-options .link { margin-left: auto; min-height: 2.75rem; }
+  #w-dir { grid-column: 1/-1; }
+  #frequent { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .625rem; }
+  #frequent button { color: var(--dim); background: var(--panel-2); border: 1px solid var(--border); padding: .375rem .625rem; border-radius: .5rem; font-size: .8125rem; line-height: 1.25; min-height: 2.125rem; }
+  #frequent button[aria-pressed=true] { border-color: #467d73; background: var(--tint); color: var(--accent); }
+  #entry { gap: .875rem; }
+  #queue:focus { outline-offset: 3px; }
+  #pending-link {
+    display: flex; align-items: center; justify-content: space-between; gap: .25rem 1rem; flex-wrap: wrap;
+    min-height: 2.75rem; padding: .5rem 1rem; margin-bottom: var(--gap); border-radius: .75rem;
+    background: var(--tint); color: var(--accent); font-size: .875rem; font-weight: 550; text-decoration: none;
+  }
+  #workspace:has(#tab-add:not([hidden])) #pending-link { display: none; }
+  #pending-link.warn { color: var(--warn); background: #372d20; }
+  #pending-link:active { opacity: .76; }
+  .queue-head { gap: .5rem; }
+  .queue-head > div { flex: 1 1 7rem; }
+  #q-hint { margin-top: .125rem; text-wrap: balance; }
+  #sync { scroll-margin-block: .75rem; }
+  #q-table { margin-top: .625rem; }
+  #q-clear { display: flex; margin: .5rem 0 0 auto; }
+  #queue-error { margin-block: .625rem; }
+  #kind button { flex: 1 1 0; flex-direction: column; gap: .0625rem; min-height: 2.375rem; padding: .25rem; line-height: 1.2; }
+  #kind small { font-size: .75rem; font-weight: 450; }
+  #kind .on { background: #25423f; color: #95f2d5; }
+  .btn { padding: .625rem 1rem; border: 1px solid var(--border); border-radius: .625rem; min-height: 2.625rem; font-size: .875rem; background: var(--panel-2); }
+  .btn.primary { color: #06241e; background: var(--accent); border-color: transparent; font-weight: 650; }
+  form .primary { min-height: 3rem; font-size: .9375rem; margin-top: .25rem; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--dim); padding: .4rem .625rem; }
+  .btn:disabled { background: #202c37; color: #94a5b6; border-color: transparent; }
+  #refresh { flex-shrink: 0; background: transparent; white-space: nowrap; }
+  #refresh:disabled { color: var(--dim); }
+  .counter { display: inline-block; vertical-align: middle; text-align: center; min-width: 1.65rem; margin-left: .4rem; padding: .1875rem .45rem; border-radius: .5rem; font-size: .875rem; background: var(--line); color: var(--dim); }
+  .queue-panel:has(#q-empty[hidden]) .counter { color: var(--accent); background: var(--tint); }
+  #q-empty { display: flex; align-items: center; gap: 1rem; margin-block: 1.25rem; max-width: 34rem; }
+  #q-empty svg { width: 3.375rem; height: 3.375rem; flex-shrink: 0; }
+  #q-empty b { display: block; margin-bottom: .2rem; font-size: .9375rem; font-weight: 550; }
+  #sync-status { margin-top: .75rem; font-size: .875rem; }
+  .toast { pointer-events: none; position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); padding: .875rem 1.25rem; border-radius: .75rem; color: var(--text); background: var(--tint); border: 1px solid #477f74; font-size: .9375rem; z-index: 10; box-shadow: 0 .5rem 2rem #0005; overflow-wrap: anywhere; }
 
-  .seg { display: flex; gap: 2px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 3px; width: fit-content; }
-  .seg button { background: none; border: 0; color: var(--dim); padding: 7px 15px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500; }
-  .seg button.on { background: var(--line); color: var(--text); }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: .875rem; }
+  th { color: var(--dim); font-size: .8125rem; font-weight: 500; }
+  th, td { padding: .8rem .625rem; border-bottom: 1px solid var(--line); }
+  :is(th,td):first-child { padding-left: 0; }
+  :is(th,td):last-child { padding-right: 0; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .r { text-align: right; }
+  .total td { border-top: 1px solid var(--border); font-weight: 650; }
+  .pill { font-size: .8125rem; color: var(--dim); }
+  .pill.movement { color: var(--move); }
+  .pill.income { color: var(--pos); }
+  .queue td:first-child, .history td:first-child, .history td:last-child { white-space: nowrap; }
+  .queue td:nth-child(3) span { display: block; overflow-wrap: anywhere; }
+  .queue .pill { display: block; font-weight: 550; color: var(--text); }
+  .queue tr.error .reason { color: var(--neg); }
+  .queue tr.unconfirmed .reason { color: var(--warn); }
+  .queue .actions button:disabled { background: none; opacity: .5; }
+  .reason, .caption { display: block; color: var(--dim); font-size: .8125rem; }
+  .queue td:last-child, .subscriptions td:last-child { white-space: nowrap; width: 1%; }
+  .actions { display: inline-flex; gap: .25rem; }
+  .actions .btn { width: 2.5rem; min-height: 2.5rem; }
+  .kpi { display: flex; flex-wrap: wrap; gap: 1.125rem 2.25rem; }
+  .kpi > div { flex: 1 1 auto; }
+  .kpi b { display: block; font-size: clamp(1.3rem, 2vw, 1.625rem); font-weight: 600; letter-spacing: -.03em; }
+  .kpi b small { font-size: .875rem; font-weight: 450; letter-spacing: 0; }
+  #groups > div + div { margin-top: 1.375rem; }
+  #groups h3 { font-size: .875rem; color: var(--dim); margin-bottom: .375rem; font-weight: 500; }
+  .acct { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem .75rem; padding: .625rem 0; border-bottom: 1px solid var(--line); }
+  .acct:last-child { border-bottom: 0; }
+  .acct .id { padding-left: .4rem; font-size: .8125rem; color: var(--dimmer); }
+  .acct .bal { font-weight: 550; }
+  .acct.off .bal { color: var(--warn); }
+  .catrow, .trend-link { color: inherit; text-decoration: none; touch-action: manipulation; }
+  .catrow .num span { margin-left: .3rem; color: var(--dimmer); font-size: 1.125rem; }
+  .catrow .num { white-space: nowrap; }
+  .catrow .bar { display: block; }
+  .catrow { display: grid; grid-template-columns: 1fr auto; gap: .5rem .75rem; align-items: center; padding: .65rem 0; }
+  .catrow .track { grid-column: 1 / -1; }
+  .track { background: var(--line); border-radius: .25rem; }
+  .bar, .fill { height: .375rem; border-radius: inherit; }
+  .rule { display: grid; grid-template-columns: 1fr auto; gap: .625rem; align-items: center; padding: .8rem 0; }
+  .rule .track { grid-row: 2; grid-column: 1/-1; position: relative; }
+  .rule .fill { height: .625rem; }
+  .rule .track::after { content: ""; height: 1rem; width: 2px; position: absolute; top: -.1875rem; left: var(--target); background: var(--text); }
+  .rule .tgt { font-size: .875rem; }
+  @media (min-width: 60.01rem) {
+    #sub-form .row:has(#s-account) { grid-template-columns: minmax(0, 1fr); }
+  }
+  #subs-list h3 { padding-top: 1.625rem; }
+  #subs-list .kpi { margin-top: 1.25rem; }
+  #subs-list .off .name { color: var(--dim); }
+  .subscriptions { table-layout: fixed; }
+  .subscriptions .pill { display: block; }
+  .subscriptions .caption { font-weight: 400; }
+  .subscriptions td:first-child { width: 27%; }
+  .subscriptions td:nth-child(2) { width: 23%; }
+  .subscriptions td:last-child { width: 6.75rem; }
+  .history-filter { grid-template-columns: 1.5fr 1.1fr 1.15fr .7fr; align-items: end; }
+  #history-options { display: contents; }
+  #h-toggle, #h-active { display: none; }
+  select { text-overflow: ellipsis; }
+  .date-range { grid-column: span 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  #history-options > div, .date-range > * { min-width: 0; }
+  #h-error:not(:empty) { margin-top: .75rem; }
+  #h-reset, #h-all { margin-block: -.5rem; }
+  #h-more { display: flex; margin: 1rem auto 0; min-height: 2.75rem; }
+  #h-body tr:focus-visible { outline-offset: -2px; }
+  .monthly td:first-child { padding-block: 0; }
+  .monthly button { min-height: 2.875rem; min-width: 2.75rem; font-weight: 500; justify-content: flex-start; color: var(--dim); }
+  .monthly button[aria-pressed=true] { color: var(--accent); }
+  .monthly tr:has([aria-pressed=true]) { background: var(--tint); }
+  .monthly tr:has([aria-pressed=true]) td:first-child { border-left: 2px solid var(--accent); padding-left: .375rem; }
+  .monthly tr.total td { padding-block: .875rem; }
+  .panel:has(> .history) { container-type: inline-size; }
+  .history td:last-child { font-weight: 600; }
+  .history .pill { display: inline-block; max-width: 100%; background: var(--panel-2); border-radius: .375rem; padding: .15rem .5rem; }
+  .history .pill.income { background: var(--tint); }
+  .history .pill.movement { background: #292e47; }
+  #h-count { font-size: .875rem; }
+  #subs-list .kpi b.dim { font-weight: 500; }
 
-  .btn { padding: 10px 18px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 13px; font-weight: 500; }
-  .btn:hover:not(:disabled) { border-color: var(--dim); }
-  .btn:disabled { opacity: .4; cursor: not-allowed; }
-  .btn.primary { background: var(--accent); color: #06251f; border-color: var(--accent); font-weight: 650; }
-  .btn.ghost { background: none; padding: 4px 9px; font-size: 11px; color: var(--dim); }
+  /* The dates and values use the same monthly rows as the table. */
+  .trend { min-width: 0; }
+  .period { width: auto; min-height: 2.5rem; padding-block: .375rem; font-size: .875rem; font-weight: 550; }
+  .trend-head { gap: .5rem; }
+  .trend-link { color: var(--accent); display: inline-flex; gap: .5rem; align-items: center; margin: .75rem 0 -.5rem; }
+  #trend-note:not([hidden]) { margin-top: 1rem; }
+  .legend { gap: .75rem 1.75rem; margin: 1rem 0 1.375rem; font-size: .875rem; color: var(--dim); }
+  .legend strong { color: var(--text); font-size: 1rem; letter-spacing: -.015em; font-weight: 600; margin-left: .35rem; }
+  .legend span::before { content: ""; display: inline-block; vertical-align: middle; width: 1.125rem; margin-right: .4rem; border-top: 2px solid var(--pos); }
+  .legend span + span::before { border-color: var(--neg); border-top-style: dashed; }
+  .plot { position: relative; margin-left: 3.75rem; height: 8.5rem; margin-bottom: 2.25rem; }
+  .plot svg, .months { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .plot path { vector-effect: non-scaling-stroke; stroke-width: 2.25; stroke-linejoin: round; fill: none; }
+  .axis { position: absolute; top: var(--y); width: 100%; border-top: 1px dashed var(--border); }
+  .axis span { position: absolute; top: -.5rem; right: calc(100% + .5rem); font-size: .75rem; color: var(--dimmer); white-space: nowrap; }
+  .months { display: grid; }
+  .months button { grid-row: 1; position: relative; display: block; color: var(--dimmer); font-size: .75rem; margin-bottom: -2.25rem; }
+  .months button[aria-pressed=true] { color: var(--accent); }
+  .months button span { position: absolute; inset: 0 0 2.25rem; }
+  .months button[aria-pressed=true] span { background: linear-gradient(90deg, transparent calc(50% - .5px), #8698aa80 0 calc(50% + .5px), transparent 0); }
+  .months button::after { content: attr(data-short); white-space: nowrap; position: absolute; bottom: .1rem; left: 50%; transform: translateX(-50%); }
+  .months button span::before, .months button span::after {
+    content: ""; display: block; position: absolute; left: 50%; top: var(--income); transform: translate(-50%, -50%);
+    width: .32rem; height: .32rem; border-radius: 100%; background: var(--pos);
+  }
+  .months button span::after { top: var(--spend); background: var(--neg); }
+  .months button[aria-pressed=true] span::before, .months button[aria-pressed=true] span::after {
+    width: .55rem; height: .55rem; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--pos);
+  }
+  .months button[aria-pressed=true] span::after { box-shadow: 0 0 0 1px var(--neg); }
+  .trend-empty { padding-top: 1rem; }
 
-  .queue tr.error td { color: var(--neg); }
-  .queue tr.duplicate td { color: var(--warn); }
+  @media (hover: hover) and (pointer: fine) {
+    .btn:enabled:hover, .seg button:not(.on):hover, .recon:hover, select:hover { border-color: var(--dimmer); background-color: var(--line); color: var(--text); }
+    .btn.primary:enabled:hover { background: #99f0d7; color: #06241e; border-color: transparent; }
+    nav a:not(.on):hover, .link:hover, #frequent button:hover { color: var(--text); }
+    #frequent button:hover { border-color: var(--dimmer); }
+    tbody tr:hover { background: var(--panel-2); }
+    .catrow:hover, .catrow:hover .num span, .monthly button:hover { color: var(--accent); }
+    .months button:hover span { background-color: #ffffff09; }
+    .btn[data-del]:hover, .btn[data-drop]:hover { color: var(--neg); }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    header { background: var(--bg); backdrop-filter: none; }
+  }
+  @media (prefers-contrast: more) {
+    :root { --dim: #e4ecf7; --dimmer: #cfdded; --line: #687889; --border: #8ea1b6; }
+  }
+  @media (max-width: 72rem) {
+    .wrap { --gutter: 1.5rem; }
+    .months button::after { content: attr(data-number); }
+    .subscriptions td:first-child { width: 23%; }
+  }
+  @container (max-width: 72rem) {
+    .identity { display: grid; justify-items: start; gap: .4rem; }
+    .top { gap: 1rem; }
+    .networth { gap: .65rem 1.125rem; }
+    .networth b { font-size: 1.025rem; }
+    .networth > div:first-child b { font-size: 1.2rem; }
+    #refresh { padding: .65rem; }
+  }
+  @media (min-width: 46.01rem) and (max-height: 52rem) {
+    .top { min-height: 4.5rem; padding-block: .5rem; }
+    nav a { min-height: 3rem; }
+    main { padding-top: 1rem; }
+    .entry-layout > .panel { padding-block: 1rem; }
+    .entry-heading, #kind { margin-bottom: .625rem; }
+    #entry { gap: .5rem; }
+    #entry label:not(.check) { margin-bottom: .25rem; }
+    #date-options { margin-block: -.375rem; }
+    #date-options :is(.check,.link) { min-height: 2rem; }
+    #frequent { flex-wrap: nowrap; margin-top: .5rem; }
+  }
+  @media (min-width: 46.01rem) and (max-height: 42rem) {
+    #w-single, #w-category { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; }
+    #entry :is(#w-single, #w-category) label { margin: 0; }
+    #frequent { grid-column: 1/-1; }
+  }
+  @media (max-width: 60rem), (max-height: 44rem) {
+    #toggle-extra { display: flex; justify-content: space-between; min-height: 2.75rem; margin-block: -.25rem; color: var(--dim); padding-right: .375rem; font-weight: 500; }
+    #toggle-extra[aria-expanded=false] + #entry-extra { display: none; }
+  }
+  @media (max-width: 60rem) {
+    html { scroll-padding-top: 4.5rem; }
+    #jump-sub { display: inline-flex; min-height: 2.75rem; margin-block: -.35rem; }
+    .subs-layout, .pair { grid-template-columns: minmax(0, 1fr); }
+    .kpi { gap: 1rem 1.5rem; }
+  }
+  @container (max-width: 60rem) {
+    .history-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .history :is(th,td) { padding-inline: .35rem; }
+    .history :is(th,td):last-child { padding-right: 0; }
+    .entry-layout { grid-template-columns: minmax(0, 1fr); }
+    #jump-queue { display: inline-flex; min-height: 2.75rem; margin-block: -.5rem; }
+    #entry-feedback { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    #sync { min-height: 2.75rem; }
+    #sync:enabled { color: var(--accent); background: var(--tint); border-color: #467d73; }
+    nav { position: sticky; top: 0; z-index: 4; background: var(--bg); }
+    header { position: static; background: none; backdrop-filter: none; }
+    .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .875rem; }
+    .identity { display: flex; gap: .5rem 1rem; }
+    .networth { grid-row: 2; grid-column: 1/-1; margin: 0; justify-content: space-between; }
+  }
+  @container (width > 46rem) {
+    .queue td:nth-child(3) { min-width: 9.25rem; }
+    .history th { white-space: nowrap; }
+  }
+  @container (max-width: 46rem) {
+    #q-empty { margin-top: .25rem; }
+    :is(.queue, .history), :is(.queue, .history) tbody { display: block; }
+    :is(.queue, .history) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    :is(.queue, .history) tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .65rem; align-items: baseline; padding-block: .875rem; border-bottom: 1px solid var(--line); }
+    :is(.queue, .history) tr:last-child { border-bottom: 0; padding-bottom: 0; }
+    :is(.queue, .history) td:nth-child(n) { width: auto; padding: 0; border: 0; white-space: normal; }
+    .queue td:first-child { grid-area: 2 / 1; font-size: .8125rem; }
+    :is(.queue, .history) td:nth-child(2) { grid-area: 1 / 1; font-weight: 550; }
+    .queue td:nth-child(3) { grid-area: 1 / 2; font-weight: 600; max-width: 8rem; }
+    .history tr { grid-template-columns: minmax(0, 1fr) fit-content(48%); }
+    .history td:nth-child(6) { grid-area: 1 / 2; }
+    .history td:first-child { grid-area: 3 / 1; font-size: .8125rem; }
+    .history td:nth-child(4), .history td:nth-child(5) { text-align: right; font-size: .8125rem; }
+    .row.history-filter { gap: .625rem .75rem; }
+    #history-options .unit { display: none; }
+    .history-filter > :first-child, #history-options > :first-child, #h-toggle, #h-active { grid-column: 1/-1; }
+    #h-toggle { display: flex; justify-content: space-between; min-height: 2.75rem; padding-right: .4rem; }
+    #h-toggle[aria-expanded=false] ~ #history-options { display: none; }
+    #h-toggle[aria-expanded=false] + #h-active { display: block; margin-top: -.5rem; }
+    .date-range { gap: .75rem; }
+    .date-range input { padding-inline: .5rem; }
+    #h-reset, #h-all { min-height: 2.75rem; }
+    .top { column-gap: .5rem; row-gap: .25rem; padding: max(.5rem, env(safe-area-inset-top)) 0 .125rem; }
+    .identity { display: contents; }
+    .brand { grid-area: 1/1; font-size: 1.125rem; gap: .5rem; }
+    #balances-toggle { display: flex; grid-area: 2/1/3/3; min-height: 2.75rem; padding-right: .4rem; color: var(--dim); font-size: .875rem; font-weight: 450; gap: .625rem; }
+    #balances-toggle > span { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+    #compact-note { font-size: .8125rem; }
+    #compact-available { margin-left: auto; white-space: nowrap; font-size: 1.075rem; color: var(--text); font-weight: 600; }
+    .top:has(#balances-toggle[aria-expanded=false]) :is(#networth,#recon.ok) { display: none; }
+    .top #networth { grid-row: 3; margin: .25rem 0 .625rem; }
+    .top #recon { grid-row: 4; grid-column: 1/-1; justify-self: start; min-height: 2.5rem; margin-bottom: .4rem; }
+    .brand svg { width: 1.75rem; height: 1.75rem; }
+    .recon { font-size: .75rem; padding-inline: .5rem; gap: .25rem; }
+    .networth { gap: .75rem; overflow-wrap: break-word; }
+    .networth > div { flex: 1 0 calc(50% - .375rem); max-width: 100%; }
+    .networth > div:first-child b, .networth > div:nth-child(2) b { font-size: 1.25rem; }
+    .networth > :last-child:has(.warn) { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+    .nw-label { margin-bottom: .125rem; }
+    #refresh { grid-area: 1/2; align-self: start; gap: .375rem; padding-inline: .5rem; font-size: .8125rem; }
+    nav { justify-content: space-between; gap: .25rem; }
+    nav a { min-height: 3.125rem; font-size: .875rem; padding: 0 .1rem; }
+    nav .icon { display: none; }
+  }
+  @media (max-width: 46rem) {
+    .wrap { --gutter: 1rem; }
+    main { padding-top: .875rem; }
+    .entry-heading { min-height: 2rem; margin-bottom: .625rem; }
+    #kind { margin-bottom: .875rem; }
+    .row.entry-basics { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+    .entry-basics > div { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr); gap: .5rem; align-items: center; }
+    .entry-basics label { margin: 0; }
+    .entry-basics :is(input, select) { padding-left: .625rem; }
+    #f-date { padding-right: .5rem; }
+    #entry { gap: .625rem; }
+    #frequent { gap: .375rem; margin-top: .5rem; }
+    #frequent button { display: block; min-width: 0; flex: 1 1 min-content; overflow-wrap: break-word; text-wrap: balance; padding: .25rem .4rem; min-height: 2.75rem; font-size: .8125rem; }
+    .entry-layout { gap: .625rem; }
+    .queue-head h2 { font-size: 1.0625rem; }
+    #q-hint { font-size: .8125rem; }
+    #sync { padding-inline: .625rem; }
+    .panel { --inset: 1rem; --radius: .875rem; }
+    .row { gap: .875rem; }
+    .seg button, .btn { min-height: 2.75rem; }
+    #kind button { min-height: 2.75rem; font-size: .8125rem; padding-inline: .125rem; }
+    form, #w-transfer { gap: .875rem; }
+    .kpi > div { flex-basis: calc(50% - 1rem); }
+    .legend { gap: .4rem 1rem; margin-block: .875rem 1.25rem; }
+    .legend strong { margin-left: 0; display: block; }
+    .plot { margin-left: 3rem; height: 7.5rem; }
+    .axis span { font-size: .6875rem; }
+    .months button { font-size: .6875rem; }
 
-  .bar { height: 5px; border-radius: 3px; background: var(--accent); }
-  .catrow { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; align-items: center; padding: 5px 0; }
-  .catrow .track { grid-column: 1 / -1; background: var(--panel-2); border-radius: 3px; }
-
-  .rule { display: grid; grid-template-columns: 92px 1fr 130px; gap: 10px; align-items: center; padding: 9px 0; }
-  .rule .track { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
-  .rule .fill { height: 100%; border-radius: 4px; }
-  .rule .tgt { font-size: 11px; }
-
-  .note { font-size: 12px; color: var(--dim); background: var(--panel-2); border-left: 2px solid var(--line); padding: 9px 12px; border-radius: 0 6px 6px 0; }
-  .toast { position: fixed; bottom: 24px; right: 24px; padding: 12px 18px; border-radius: 8px; background: var(--panel); border: 1px solid var(--accent); font-size: 13px; z-index: 50; }
+    .period { min-height: 2.75rem; font-size: 1rem; padding-left: .625rem; }
+    .trend-head h2 { font-size: 1.125rem; }
+    .stack, .stack tbody { display: block; }
+    .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .65rem; align-items: baseline; padding-block: .875rem; border-bottom: 1px solid var(--line); }
+    .stack tr:last-child { border-bottom: 0; padding-bottom: 0; }
+    .stack td, .stack td:nth-child(n) { width: auto; padding: 0; border: 0; white-space: normal; }
+    .subscriptions td:first-child { grid-column: 1; grid-row: 1; font-weight: 550; }
+    .subscriptions td:nth-child(4) { grid-column: 2; grid-row: 1; font-weight: 600; }
+    .subscriptions td:nth-child(5) { grid-column: 2; grid-row: 2/4; }
+    .subscriptions td:nth-child(3) { grid-column: 1; font-size: .8125rem; }
+    .reconciliation tr { display: block; }
+    .reconciliation td { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: .5rem; }
+    .reconciliation td[data-label]::before { content: attr(data-label); color: var(--dim); }
+    .monthly :is(td,th) { font-size: .8125rem; padding: .75rem .125rem; }
+    .monthly .month-tail { display: none; }
+    .monthly td:first-child { white-space: nowrap; }
+    .actions .btn { width: 2.75rem; min-height: 2.75rem; }
+  }
+  @media (max-width: 24rem) {
+    .wrap { --gutter: .75rem; }
+    .panel { --inset: .875rem; }
+    .row:not(.entry-basics, .history-filter) { grid-template-columns: minmax(0, 1fr); }
+    .subscriptions td:nth-child(4) { max-width: 8.25rem; white-space: normal; }
+  }
+  @container (max-width: 24rem) {
+    #kind button { flex-basis: auto; }
+    #q-empty svg { display: none; }
+    header .wrap, nav.wrap { --gutter: min(.75rem, 4vw); }
+    nav a { font-size: .8125rem; }
+  }
+  @media (max-width: 46rem) and (max-height: 52rem) {
+    #entry { gap: .5rem; }
+    #date-options { margin-block: -.5rem; }
+    #kind, .entry-heading { margin-bottom: .375rem; }
+    .entry-layout > .panel, #queue { padding-block: .625rem; }
+    main { padding-top: .5rem; }
+  }
+  @container (max-width: 21.5rem) {
+    .history-filter, .date-range { grid-template-columns: minmax(0, 1fr); }
+    .date-range { grid-column: 1/-1; }
+    #refresh .icon, #sync .icon { display: none; }
+    .top { padding-top: max(.25rem, env(safe-area-inset-top)); }
+  }
+  @container (max-width: 19.5rem) {
+    #kind { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #pending-link { padding-inline: .625rem; overflow-wrap: anywhere; }
+    #sync { padding-inline: .25rem; }
+    .brand { white-space: normal; text-wrap: balance; line-height: 1.2; }
+    #refresh { width: min-content; white-space: normal; padding: .3rem .375rem; }
+    #balances-toggle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .125rem .5rem; padding: .25rem 0; }
+    #balances-toggle > span { text-wrap: balance; }
+    #balances-toggle::after { grid-area: 1/2; margin-right: .4rem; }
+    #compact-available { grid-column: 1/-1; margin: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+    .networth > div { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .125rem .5rem; }
+  }
+  @container (max-width: 15.5rem) {
+    .history tr { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; }
+    .history td:nth-child(n) { text-align: left; }
+    .history td:nth-child(2) { order: -2; }
+    .history td:nth-child(6) { order: -1; }
+    #sync { width: 100%; }
+    .queue tr { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+    .queue td:nth-child(3) { grid-area: 3 / 1; max-width: none; text-align: left; }
+    .queue td:last-child { grid-area: 4 / 1; }
+    nav { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .25rem; }
+    nav a { min-height: 2.5rem; }
+  }
+  @container (max-width: 11rem) {
+    #kind { grid-template-columns: minmax(0, 1fr); }
+    #queue, #tab-history .panel { padding-inline: .375rem; }
+    header .wrap, nav.wrap { --gutter: 3vw; }
+    .brand svg { display: none; }
+    .top { column-gap: .25rem; }
+    #refresh { padding-inline: .25rem; }
+  }
+  @media (max-width: 21.5rem) {
+    #kind button { font-size: .75rem; }
+    .entry-basics > div { grid-template-columns: 4rem minmax(0, 1fr); gap: .375rem; }
+    #entry { gap: .5rem; }
+    #frequent button { padding-inline: .25rem; font-size: .75rem; }
+    #frequent button:last-child:nth-child(3) { display: none; }
+    #f-date { padding-inline: .625rem; }
+    #entry .entry-basics select { padding-right: 1.65rem; background-position: right .375rem center; }
+    .entry-heading { margin-bottom: .375rem; }
+    #kind { margin-bottom: .5rem; }
+    #entry .amount-field input { min-height: 3.25rem; }
+    #entry .amount-field label span { bottom: 1.625rem; }
+    .months button:nth-child(even):not(:last-child)::after { display: none; }
+  }
+  @media (pointer: coarse), (max-width: 46rem) {
+    input, select { font-size: 1rem; }
+    .recon { min-height: 2.25rem; }
+  }
 </style>
 </head>
 <body>
 
 <header>
-  <span class="brand">Finance Tracker</span>
-  <button class="recon" id="recon"></button>
-  <div class="networth" id="networth"></div>
-  <button class="btn ghost" id="refresh">↻ Оновити</button>
+  <div class="wrap top">
+    <div class="identity">
+      <h1 class="brand">
+        <svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor">
+          <path d="M3 9a6 6 0 0 1 6-6h21l-4 7H3zM3 14h20l-4 7H3zM3 25h11l-2.5 4H3z"/>
+        </svg>
+        Finance Tracker
+      </h1>
+      <button class="recon" id="recon" title="Перейти до звірки рахунків" hidden></button>
+    </div>
+    <button id="balances-toggle" class="disclosure" aria-controls="networth recon" aria-expanded="false" hidden>
+      <span>Доступно <span class="warn" id="compact-note"></span></span><strong id="compact-available"></strong>
+    </button>
+    <div class="networth" id="networth"></div>
+    <button class="btn" id="refresh" title="Отримати свіжі дані без надсилання черги"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8.3 8.3 0 1 0-1.6 7.1M20 4v6h-6"/></svg><span>Оновити дані</span></button>
+  </div>
 </header>
-
-<nav>
-  <button data-tab="add" class="on">Додати</button>
-  <button data-tab="overview">Огляд</button>
-  <button data-tab="subs">Підписки</button>
-  <button data-tab="history">Історія</button>
+<nav class="wrap" aria-label="Розділи трекера">
+  <a href="#add" data-tab="add"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg>Додати</a>
+  <a href="#overview" data-tab="overview"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20v-6m8 6V4m8 16V9" stroke-width="2.6"/></svg>Огляд</a>
+  <a href="#subs" data-tab="subs"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 9a8.4 8.4 0 0 0-14-3L3 9m0 0V4m0 5h5m-4 6a8.4 8.4 0 0 0 14 3l3-3m0 0v5m0-5h-5"/></svg>Підписки</a>
+  <a href="#history" data-tab="history"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3.3 9a9 9 0 1 1 .8 8M3 4v5h5m4-2v5l3 2"/></svg>Історія</a>
 </nav>
 
-<main>
+<main class="wrap">
+<div class="notice" role="status" id="load-status">Завантажую дані…</div>
+<div id="workspace" hidden>
+
+<a href="#add?queue" id="pending-link" hidden>
+  <span id="pending-status"></span><span>До черги <span aria-hidden="true">→</span></span>
+</a>
 
 <!-- ── ДОДАТИ ─────────────────────────────────────────────────────────────── -->
 <section id="tab-add">
-  <div class="grid" style="grid-template-columns: minmax(330px, 470px) 1fr; align-items: start;">
+  <div class="grid entry-layout">
 
     <div class="panel">
-      <h2>Нова операція</h2>
-      <div class="seg" id="kind" style="margin-bottom:16px">
-        <button data-kind="expense" class="on">Витрата</button>
-        <button data-kind="income">Дохід</button>
-        <button data-kind="movement">Рух</button>
-        <button data-kind="transfer">Переказ</button>
+      <div class="inline spread entry-heading">
+        <h2 id="entry-title">Нова операція</h2>
+        <button id="jump-queue" class="link" hidden></button>
       </div>
-
-      <form id="entry">
-        <div class="row">
-          <div><label>Дата</label><input type="date" id="f-date" required></div>
-          <div id="w-dir" hidden><label>Напрямок</label>
-            <select id="f-dir"><option value="out">− Списання</option><option value="in">+ Надходження</option></select>
-          </div>
+      <fieldset id="composer" aria-labelledby="entry-title">
+        <div class="seg" id="kind" role="group" aria-label="Тип операції">
+          <button data-kind="expense" class="on">Витрата</button>
+          <button data-kind="income">Дохід</button>
+          <button data-kind="movement">Рух <small>1 рахунок</small></button>
+          <button data-kind="transfer">Переказ <small>2 рахунки</small></button>
         </div>
 
-        <div id="w-single">
-          <div class="row">
-            <div><label>Рахунок</label><select id="f-account"></select></div>
-            <div><label>Сума <span class="dim" id="f-cur"></span></label><input class="num" id="f-amount" inputmode="decimal" placeholder="0.00"></div>
+        <form id="entry">
+          <div class="note" id="movement-help" hidden>Зміниться баланс лише одного рахунку. Для переказу або обміну між своїми рахунками вибери «Переказ».</div>
+          <div class="money amount-field" id="w-single">
+            <label for="f-amount">Сума <span id="f-cur"></span></label>
+            <input class="num" id="f-amount" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0,00">
           </div>
-          <div class="row" style="margin-top:12px">
-            <div><label>Категорія</label><select id="f-category"></select></div>
-            <div><label>Підкатегорія</label>
-              <input id="f-subcategory" list="subcats" placeholder="Магазин, Таксі, ...">
-              <datalist id="subcats"></datalist>
+
+          <div id="w-transfer" hidden>
+            <div class="row">
+              <div><label for="f-from">Звідки</label><select id="f-from"></select></div>
+              <div class="money"><label for="f-from-amount">Сума <span class="dim" id="f-from-cur"></span></label><input class="num" id="f-from-amount" inputmode="decimal" placeholder="0,00"></div>
+            </div>
+            <div class="row">
+              <div><label for="f-to">Куди</label><select id="f-to"></select></div>
+              <div class="money"><label for="f-to-amount">Отримано <span class="dim" id="f-to-cur"></span></label><input class="num" id="f-to-amount" inputmode="decimal" placeholder="0,00"></div>
+            </div>
+            <div id="fx-hint" class="note" hidden></div>
+          </div>
+
+          <div class="row entry-basics">
+            <div id="w-account"><label for="f-account">Рахунок</label><select id="f-account" required></select></div>
+            <div><label for="f-date">Дата</label><input type="date" id="f-date" required></div>
+            <div id="w-dir" hidden><label for="f-dir">Дія</label>
+              <select id="f-dir"><option value="out">− Списання</option><option value="in">+ Надходження</option></select>
             </div>
           </div>
-        </div>
-
-        <div id="w-transfer" hidden>
-          <div class="row">
-            <div><label>Звідки</label><select id="f-from"></select></div>
-            <div><label>Сума <span class="dim" id="f-from-cur"></span></label><input class="num" id="f-from-amount" inputmode="decimal" placeholder="0.00"></div>
+          <div class="inline" id="date-options" hidden>
+            <label class="check" id="keep-date-label"><input type="checkbox" id="keep-date">Залишити дату після додавання</label>
+            <button type="button" class="link" id="today">Сьогодні</button>
           </div>
-          <div class="row" style="margin-top:12px">
-            <div><label>Куди</label><select id="f-to"></select></div>
-            <div><label>Отримано <span class="dim" id="f-to-cur"></span></label><input class="num" id="f-to-amount" inputmode="decimal" placeholder="0.00"></div>
+          <div id="w-category">
+            <label for="f-category">Категорія</label><select id="f-category" required></select>
+            <div id="frequent" role="group" aria-label="Часті категорії" hidden></div>
           </div>
-          <div id="fx-hint" class="note" style="margin-top:12px" hidden></div>
-        </div>
-
-        <div style="margin-top:12px"><label>Опис</label><input id="f-desc" placeholder="Billa, зарплата, ..."></div>
-        <button type="submit" class="btn" style="margin-top:4px">+ У чергу</button>
-      </form>
+          <button type="button" class="link disclosure" id="toggle-extra" aria-expanded="false" aria-controls="entry-extra">Підкатегорія та опис</button>
+          <div class="row" id="entry-extra">
+            <div id="w-subcategory"><label for="f-subcategory">Підкатегорія</label>
+              <input id="f-subcategory" list="subcats" placeholder="Магазин, таксі…">
+              <datalist id="subcats"></datalist>
+            </div>
+            <div><label for="f-desc">Опис</label><input id="f-desc" placeholder="Продукти, зарплата…"></div>
+          </div>
+          <p class="error-text" id="entry-error" role="alert"></p>
+          <button type="submit" class="btn primary"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" stroke-width="2"/></svg><span id="entry-action">Додати в чергу</span></button>
+          <button type="button" class="btn ghost" id="cancel-edit" hidden>Скасувати редагування</button>
+          <span id="entry-feedback" role="status"></span>
+        </form>
+      </fieldset>
     </div>
 
-    <div class="panel">
-      <h2>Черга на синхронізацію (<span id="q-count">0</span>)</h2>
-      <div id="q-empty" class="note">Порожньо. Додані операції з'являться тут і нікуди не підуть, доки ти не натиснеш «Синхронізувати».</div>
-      <table class="queue" id="q-table" hidden>
-        <thead><tr><th>Дата</th><th>Операція</th><th class="r">Сума</th><th></th></tr></thead>
-        <tbody id="q-body"></tbody>
-      </table>
-      <div style="display:flex; gap:10px; margin-top:16px; align-items:center">
-        <button class="btn primary" id="sync" disabled>↑ Синхронізувати</button>
+    <div class="aside" id="entry-side">
+      <div class="panel queue-panel" id="queue" tabindex="-1">
+        <div class="inline spread queue-head">
+          <div>
+            <h2>Черга <span class="counter" id="q-count">0</span></h2>
+            <div class="note" id="q-hint" hidden></div>
+          </div>
+          <button class="btn primary" id="sync" title="Записати операції з черги у трекер" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>Синхронізувати</button>
+        </div>
+        <div class="dim" id="sync-status" role="status"></div>
+        <div id="q-empty" class="note">
+          <svg aria-hidden="true" viewBox="0 0 56 56" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7">
+            <path d="M7 12 32 5l8 34-25 7z" fill="#203339" stroke="#54867f"/>
+            <path d="M18 10h26l5 6v32l-5-3-5 3-5-3-5 3-5-3-6 3z" fill="#1b3035" stroke="var(--accent)"/>
+            <path d="M24 20h18m-18 6h13m-13 9h6m7 0h5" stroke="var(--accent)"/>
+          </svg>
+          <div><b>Черга порожня</b>Додані операції зберігаються в цьому браузері, доки ти не натиснеш «Синхронізувати».</div>
+        </div>
+        <p id="queue-error" class="error-text" role="alert"></p>
+        <table class="queue" id="q-table" hidden>
+          <thead><tr><th>Дата</th><th>Операція</th><th class="r">Сума</th><th class="r">Дії</th></tr></thead>
+          <tbody id="q-body"></tbody>
+        </table>
         <button class="btn ghost" id="q-clear" hidden>Очистити чергу</button>
-        <span class="dim" id="sync-status" style="font-size:12px"></span>
+      </div>
+      <div class="panel trend" id="trend">
+        <div class="inline spread trend-head">
+          <h2 id="trend-title">Доходи й витрати</h2>
+          <select class="period" id="trend-period" aria-label="Місяць графіка"></select>
+        </div>
+        <div id="chart"></div>
+        <div class="note warn" id="trend-note" hidden></div>
+        <a class="link trend-link" id="month-history" href="#history" hidden>Операції за місяць <span aria-hidden="true">→</span></a>
       </div>
     </div>
-
   </div>
 </section>
 
 <!-- ── ОГЛЯД ──────────────────────────────────────────────────────────────── -->
 <section id="tab-overview" hidden>
-  <div class="panel" style="margin-bottom:16px">
-    <h2>Підсумки 2026</h2>
+  <div class="panel">
+    <div class="inline spread section-head">
+      <h2>Підсумки за рік</h2>
+      <select class="period" id="year" aria-label="Рік огляду"></select>
+    </div>
     <div class="kpi" id="ytd"></div>
+    <div class="note warn detail" id="year-note" hidden></div>
   </div>
-
-  <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); margin-bottom:16px">
-    <div class="panel">
-      <h2>50 / 30 / 20 <span class="sub">— частка доходу за 2026</span></h2>
-      <div id="rule"></div>
-    </div>
-    <div class="panel">
-      <h2>Помісячно <span class="sub">— EUR</span></h2>
-      <table><thead><tr><th>Місяць</th><th class="r">Дохід</th><th class="r">Витрати</th><th class="r">Чисте</th></tr></thead>
-      <tbody id="monthly"></tbody></table>
-    </div>
-  </div>
-
-  <div class="grid cols" id="groups" style="margin-bottom:16px"></div>
-
-  <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(380px, 1fr))">
-    <div class="panel">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px">
-        <h2 style="margin:0">Витрати за категоріями</h2>
-        <div class="seg" id="cat-period">
-          <button data-p="month" class="on">Місяць</button>
-          <button data-p="year">2026</button>
+  <div class="grid pair">
+    <div class="aside" id="overview-charts">
+      <div class="panel">
+        <div class="inline spread section-head">
+          <h2>Витрати за категоріями</h2>
+          <div class="seg" id="cat-period" role="group" aria-label="Період витрат">
+            <button data-p="month" class="on" aria-pressed="true">Місяць</button>
+            <button data-p="year" aria-pressed="false"></button>
+          </div>
         </div>
+        <div id="cats"></div>
       </div>
-      <div id="cats"></div>
     </div>
+    <div class="aside">
+      <div class="panel">
+        <h2>За місяцями <span class="sub">EUR</span></h2>
+        <table class="monthly">
+          <thead><tr><th>Місяць</th><th class="r">Дохід</th><th class="r">Витрати</th><th class="r">Чисте</th></tr></thead>
+          <tbody id="monthly"></tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <h2>50 / 30 / 20 <span class="sub">Частка річного доходу</span></h2>
+        <div id="rule"></div>
+      </div>
+    </div>
+  </div>
+  <div class="grid pair">
     <div class="panel">
+      <h2>Рахунки</h2>
+      <div id="groups"></div>
+    </div>
+    <div class="panel" id="reconciliation">
       <h2>Звірка</h2>
       <div id="recon-detail"></div>
     </div>
@@ -241,12 +711,13 @@
 
 <!-- ── ПІДПИСКИ ───────────────────────────────────────────────────────────── -->
 <section id="tab-subs" hidden>
-  <div class="grid" style="grid-template-columns: 1fr minmax(300px, 380px); align-items: start">
+  <fieldset class="grid subs-layout" id="sub-controls" aria-labelledby="subs-title">
     <div class="panel">
-      <h2>Регулярні платежі <span class="sub">— довідник, нічого не проводиться автоматично</span></h2>
-      <div class="note" style="margin-bottom:14px">
-        Це <b>довідник зобов'язань</b>, а не планувальник. Бот з нього нічого не списує — реальні списання ти вносиш сам, як і раніше. Інакше були б подвійні записи.
+      <div class="inline spread section-head">
+        <h2 id="subs-title">Регулярні платежі</h2>
+        <button class="link" id="jump-sub">+ Новий платіж</button>
       </div>
+      <div class="note">Це довідник підписок. Внось фактичні списання окремо. Бот не створює їх автоматично.</div>
       <div id="subs-list"></div>
     </div>
 
@@ -254,71 +725,158 @@
       <h2 id="sub-form-title">Новий платіж</h2>
       <form id="sub-form">
         <input type="hidden" id="s-id">
-        <div><label>Назва</label><input id="s-name" required placeholder="ChatGPT Plus"></div>
+        <div><label for="s-name">Назва</label><input id="s-name" required placeholder="Example Cloud Plus"></div>
         <div class="row">
-          <div><label>Тип</label><input id="s-kind" list="subkinds" placeholder="цифрові">
+          <div><label for="s-kind">Тип</label><input id="s-kind" list="subkinds" placeholder="цифрові">
             <datalist id="subkinds"><option>цифрові</option><option>здоров'я</option><option>житло</option></datalist>
           </div>
-          <div><label>Період</label><select id="s-period">
+          <div><label for="s-period">Період</label><select id="s-period">
             <option value="monthly">щомісяця</option><option value="weekly">щотижня</option><option value="yearly">щороку</option>
           </select></div>
         </div>
         <div class="row">
-          <div><label>Рахунок</label><select id="s-account"></select></div>
-          <div><label>Сума <span class="dim" id="s-cur"></span></label><input class="num" id="s-amount" inputmode="decimal" placeholder="0.00"></div>
+          <div><label for="s-account">Рахунок</label><select id="s-account"></select></div>
+          <div class="money"><label for="s-amount">Сума <span class="dim" id="s-cur"></span></label><input class="num" id="s-amount" inputmode="decimal" placeholder="0,00"></div>
         </div>
-        <div><label>Примітка</label><input id="s-note" placeholder="з серпня, сума невідома..."></div>
-        <div><label style="display:flex; gap:8px; align-items:center; text-transform:none; letter-spacing:0; font-size:13px; color:var(--text)">
-          <input type="checkbox" id="s-active" checked> активна зараз
-        </label></div>
-        <div style="display:flex; gap:10px">
-          <button type="submit" class="btn primary">Зберегти</button>
+        <div><label for="s-note">Примітка</label><input id="s-note" placeholder="з серпня, сума невідома..."></div>
+        <label class="check"><input type="checkbox" id="s-active" checked>Активна зараз</label>
+        <div class="note">Зміни підписки зберігаються одразу, без черги.</div>
+        <p class="error-text" id="sub-error" role="alert"></p>
+        <div class="inline">
+          <button type="submit" class="btn primary" id="s-save">Зберегти</button>
           <button type="button" class="btn ghost" id="s-reset" hidden>Скасувати</button>
         </div>
       </form>
     </div>
-  </div>
+  </fieldset>
 </section>
 
 <!-- ── ІСТОРІЯ ────────────────────────────────────────────────────────────── -->
-<section id="tab-history" hidden>
-  <div class="panel" style="margin-bottom:16px">
-    <div class="row">
-      <div><label>Пошук</label><input id="h-q" placeholder="опис або підкатегорія..."></div>
-      <div><label>Рахунок</label><select id="h-account"><option value="">усі</option></select></div>
-      <div><label>Тип</label><select id="h-mode">
-        <option value="">усі</option><option value="consumption">витрати</option>
-        <option value="income">дохід</option><option value="movement">рух</option>
-      </select></div>
-      <div><label>Показати</label><select id="h-limit"><option>100</option><option>300</option><option>1000</option></select></div>
+<section id="tab-history" class="grid" hidden>
+  <div class="panel">
+    <div class="inline spread section-head">
+      <h2>Історія операцій</h2>
+      <button type="button" class="link" id="h-reset" hidden>Скинути фільтри</button>
     </div>
+    <div id="history-filters">
+      <div class="row history-filter">
+        <div><label for="h-q">Пошук</label><input id="h-q" type="search" placeholder="Опис, категорія, дата або сума"></div>
+        <button id="h-toggle" class="link disclosure" aria-expanded="false" aria-controls="history-options">Фільтри</button>
+        <div id="h-active" class="note" hidden></div>
+        <div id="history-options">
+          <div><label for="h-category">Категорія</label><select id="h-category"></select></div>
+          <div><label for="h-account">Рахунок</label><select id="h-account"></select></div>
+          <div><label for="h-mode">Тип</label><select id="h-mode">
+            <option value="">усі</option><option value="consumption">витрати</option>
+            <option value="income">дохід</option><option value="movement">рух</option>
+          </select></div>
+          <div class="date-range">
+            <div><label for="h-from">З дати</label><input type="date" id="h-from"></div>
+            <div><label for="h-to">До дати</label><input type="date" id="h-to"></div>
+          </div>
+          <div><label for="h-amount">Сума<span class="unit"> у валюті операції</span></label><input class="num" id="h-amount" inputmode="decimal" placeholder="12,50"></div>
+          <div><label for="h-limit">Показати</label><select id="h-limit"><option>100</option><option>300</option><option>1000</option></select></div>
+        </div>
+      </div>
+    </div>
+    <p class="error-text" id="h-error" role="alert"></p>
   </div>
   <div class="panel">
-    <table>
+    <div class="inline spread section-head">
+      <h2 tabindex="-1" id="h-results">Операції</h2>
+      <span class="dim" id="h-count" role="status"></span>
+      <button type="button" class="link" id="h-all" hidden>Шукати в усій історії</button>
+    </div>
+    <div class="note" id="h-empty" hidden></div>
+    <table class="history" id="history-table">
       <thead><tr><th>Дата</th><th>Опис</th><th>Категорія</th><th>Підкатегорія</th><th>Рахунок</th><th class="r">Сума</th></tr></thead>
       <tbody id="h-body"></tbody>
     </table>
-    <div class="dim" id="h-count" style="margin-top:12px; font-size:12px"></div>
+    <button class="btn" type="button" id="h-more" hidden>Показати ще</button>
   </div>
 </section>
 
+</div>
 </main>
 
 <script>
 "use strict";
 
 const PENDING_KEY = "finance_tracker_pending_v1";
-const YEAR = "2026";
+let calendarYear = localDate().slice(0, 4);
+let YEAR = calendarYear;
+let chosenMonth = "";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 let DATA = null;
-let PENDING = loadPending();
+let PENDING = [];
+let batch = null;
+let editing = null;
+let autoDate = true;
 let KIND = "expense";
 let CAT_PERIOD = "month";
 
-function loadPending() { try { return JSON.parse(localStorage.getItem(PENDING_KEY)) || []; } catch { return []; } }
-function savePending() { localStorage.setItem(PENDING_KEY, JSON.stringify(PENDING)); }
+function localDate(now = new Date()) {
+  const part = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${part(now.getMonth() + 1)}-${part(now.getDate())}`;
+}
+
+// A manual date applies once unless pinned. Choosing today resumes the local calendar.
+// Editing a queued entry temporarily suspends the draft's date and pin.
+function updateDate() {
+  const today = localDate();
+  const field = $("f-date");
+  if (autoDate) field.value = today;
+  $("date-options").hidden = field.value === today;
+  $("keep-date-label").hidden = Boolean(editing) || !field.value;
+  if (!editing) {
+    autoDate = field.value === today;
+    if (autoDate) $("keep-date").checked = false;
+    $("entry-action").textContent = autoDate || !field.value ? "Додати в чергу"
+      : "Додати в чергу · " + field.value.split("-").reverse().join(".");
+  }
+  if (calendarYear !== today.slice(0, 4)) {
+    if (YEAR === calendarYear) { YEAR = today.slice(0, 4); chosenMonth = ""; }
+    calendarYear = today.slice(0, 4);
+    if (DATA) renderYear();
+  }
+}
+
+function loadPending() {
+  const rows = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]");
+  if (!Array.isArray(rows) || rows.some((e) => !Number.isSafeInteger(e?.update_id))) throw new Error("Invalid queue");
+  return rows;
+}
+
+// Re-read inside the lock. A second tab or a slow sync may have changed the queue.
+async function updateQueue(change) {
+  function commit() {
+    const current = loadPending();
+    const next = change(current);
+    if (next) localStorage.setItem(PENDING_KEY, JSON.stringify(next));
+    PENDING = next || current;
+    if (!next) $("queue-error").textContent = "Черга змінилася в іншій вкладці. Перевір записи.";
+    else $("queue-error").textContent = "";
+    return Boolean(next);
+  }
+  try {
+    return await (navigator.locks ? navigator.locks.request(PENDING_KEY, commit) : commit());
+  } catch {
+    $("queue-error").textContent = "Не вдалося зберегти чергу. Перевір доступ до сховища браузера.";
+    return false;
+  }
+}
+
+function readQueue() {
+  try {
+    PENDING = loadPending();
+    $("queue-error").textContent = "";
+  } catch {
+    $("queue-error").textContent = "Не вдалося прочитати чергу в цьому браузері. Дані залишилися без змін.";
+  }
+  if (DATA) renderQueue();
+}
 
 // Telegram's own update_ids live far below 1e12. Staying above it means a tracker
 // sync can never collide with a real bot message in the shared UPD# dedup space.
@@ -326,77 +884,119 @@ const newUpdateId = () => 1_000_000_000_000 + Math.floor(Math.random() * 1_000_0
 
 const factor = (cur) => (DATA.minor_unit_factor || {})[cur] || 100;
 const places = (cur) => (cur === "BTC" ? 8 : 2);
-const curOf = (acct) => DATA.accounts[acct].currency;
+const curOf = (acct) => DATA.accounts[acct]?.currency || "";
+const accountName = (id) => esc(DATA.accounts[id]?.display_name || id);
 const fmt = (minor, cur) =>
   (minor / factor(cur)).toLocaleString("uk-UA", { minimumFractionDigits: places(cur), maximumFractionDigits: places(cur) }) + " " + cur;
-const eur0 = (v) => "€" + v.toLocaleString("uk-UA", { maximumFractionDigits: 0 });
+const eur0 = (v) => v == null ? "—" : "€" + v.toLocaleString("uk-UA", { maximumFractionDigits: 0 });
+const hasEuroRate = () => DATA.fx?.rates?.EUR > 0;
+const noRate = "Без курсу EUR підсумки недоступні. Суми у валюті рахунку є в історії.";
 
 // FX rates are "units per USD". No rate → the value is excluded from converted
 // totals rather than guessed at. That's why USDC shows up as "без курсу".
 function toUsd(minor, cur) {
   const rates = DATA.fx && DATA.fx.rates;
-  if (!rates || !rates[cur]) return null;
+  if (!(rates?.[cur] > 0)) return null;
   return minor / factor(cur) / rates[cur];
 }
 function toEur(minor, cur) {
   const usd = toUsd(minor, cur);
   const rates = DATA.fx && DATA.fx.rates;
-  return usd === null || !rates || !rates.EUR ? null : usd * rates.EUR;
+  return usd === null || !hasEuroRate() ? null : usd * rates.EUR;
 }
 
 // ── header ─────────────────────────────────────────────────────────────────
 
-function renderHeader() {
-  let assets = 0, debts = 0;
+// Available is what can be spent: assets without illiquid accounts, before debts.
+function balanceTotals() {
+  let assets = 0, debts = 0, illiquid = 0, priced = 0;
   const skipped = new Set();
   for (const b of DATA.balances) {
+    const account = DATA.accounts[b.account_id];
+    if (account?.archived) continue;
     const v = toEur(b.balance_minor, b.currency);
     if (v === null) { if (b.balance_minor !== 0) skipped.add(b.currency); continue; }
+    if (b.balance_minor !== 0) priced++;
     if (v < 0) debts += v; else assets += v;
+    if (account?.illiquid && v > 0) illiquid += v;
   }
-  const net = assets + debts;
+  return { assets, debts, net: assets + debts, available: assets - illiquid, skipped, priced };
+}
+
+function renderHeader() {
+  const { assets, debts, net, available, skipped, priced } = balanceTotals();
+  const total = (value) => hasEuroRate() && (priced || !skipped.size) ? eur0(value) : "—";
+  $("balances-toggle").hidden = false;
+  $("compact-available").textContent = total(available);
+  $("compact-note").textContent = !hasEuroRate() ? "· немає курсу EUR" : skipped.size ? "· без " + [...skipped].join(", ") : "";
   $("networth").innerHTML =
-    `<div><span class="nw-label">Чистий капітал</span><b>${eur0(net)}</b></div>` +
-    `<div><span class="nw-label">Активи</span><b class="pos" style="font-size:15px">${eur0(assets)}</b></div>` +
-    `<div><span class="nw-label">Борги</span><b class="neg" style="font-size:15px">${eur0(debts)}</b></div>` +
-    (skipped.size ? `<div><span class="nw-label">без курсу</span><b class="warn" style="font-size:13px">${[...skipped].join(", ")}</b></div>` : "");
+    `<div><span class="nw-label">Чистий капітал</span><b>${total(net)}</b></div>` +
+    `<div><span class="nw-label">Доступно</span><b>${total(available)}</b></div>` +
+    `<div><span class="nw-label">Активи</span><b class="pos">${total(assets)}</b></div>` +
+    `<div><span class="nw-label">Борги</span><b class="neg">${total(debts)}</b></div>` +
+    (skipped.size ? `<div><span class="nw-label">Не враховано</span><b class="warn">${esc([...skipped].join(", "))}</b></div>` : "");
 
   const off = DATA.recon.filter((r) => r.residual_minor !== 0);
   const el = $("recon");
   el.className = "recon " + (off.length ? "bad" : "ok");
-  el.textContent = `${DATA.recon.length - off.length}/${DATA.recon.length} сходяться` + (off.length ? ` · ${off.length} з розбіжністю` : " ✓");
+  el.hidden = !DATA.recon.length;
+  el.innerHTML = off.length
+    ? '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></svg>' + `Розбіжності на ${off.length} з ${DATA.recon.length} рахунків`
+    : '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>' + `Звірено ${DATA.recon.length} з ${DATA.recon.length}`;
 }
 
 // ── overview ───────────────────────────────────────────────────────────────
 
-// Movement rows (transfers, FX, withdrawals, the 2025-12-31 opening balances) are
-// not spending and not income — they never enter these figures.
+// Movement rows (transfers, FX, withdrawals, opening balances) are
+// not spending and not income — they never enter these figures. Refunds reduce spending
+// instead of counting as income. Needs and wants stay gross, because a refund does not
+// record which purchase it belongs to.
 function flows(pred) {
-  let income = 0, needs = 0, wants = 0;
+  let income = 0, needs = 0, wants = 0, refunds = 0, priced = 0;
+  const skipped = new Set();
   for (const t of DATA.transactions) {
-    if (!pred(t)) continue;
+    if (!pred(t) || t.mode === "movement") continue;
     const eur = toEur(Math.abs(t.signed_amount_minor), t.currency);
-    if (eur === null) continue;
-    if (t.mode === "income") income += eur;
+    if (eur === null) { skipped.add(t.currency); continue; }
+    priced++;
+    if (DATA.categories[t.category]?.offsets_spending) refunds += eur;
+    else if (t.mode === "income") income += eur;
     else if (t.mode === "consumption") {
       if (DATA.buckets[t.category] === "needs") needs += eur; else wants += eur;
     }
   }
-  return { income, needs, wants, spend: needs + wants, net: income - needs - wants };
+  const gross = needs + wants;
+  const spend = gross - refunds;
+  return { income, needs, wants, refunds, gross, spend, net: income - spend, skipped: [...skipped], unavailable: skipped.size > 0 && !priced };
 }
 
-function renderYtd() {
+function renderYear() {
+  const years = new Set(DATA.transactions.map((t) => t.date.slice(0, 4)));
+  years.add(localDate().slice(0, 4));
+  if (!years.has(YEAR)) YEAR = localDate().slice(0, 4);
+  $("year").innerHTML = [...years].sort().reverse().map((year) => `<option>${esc(year)}</option>`).join("");
+  $("year").value = YEAR;
   const f = flows((t) => t.date.startsWith(YEAR));
-  const rate = f.income ? (f.net / f.income) * 100 : 0;
+  const rate = f.income ? (f.net / f.income) * 100 : null;
+  const total = (value) => hasEuroRate() && !f.unavailable ? eur0(value) : "—";
+  const note = $("year-note");
+  note.textContent = !hasEuroRate() ? noRate : f.skipped.length ? `Без курсу не враховано ${f.skipped.join(", ")}.` : "";
+  note.hidden = !note.textContent;
   $("ytd").innerHTML =
-    `<div><span class="nw-label">Доходи</span><b class="pos">${eur0(f.income)}</b></div>` +
-    `<div><span class="nw-label">Витрати</span><b class="neg">${eur0(f.spend)}</b></div>` +
-    `<div><span class="nw-label">Заощадження</span><b class="${f.net < 0 ? "neg" : "pos"}">${eur0(f.net)}</b></div>` +
-    `<div><span class="nw-label">Норма заощаджень</span><b class="${f.net < 0 ? "neg" : ""}">${rate.toFixed(0)}%</b></div>`;
+    `<div><span class="nw-label">Доходи</span><b class="pos">${total(f.income)}</b></div>` +
+    `<div><span class="nw-label">Витрати</span><b class="neg">${total(f.spend)}</b></div>` +
+    (f.refunds ? `<div><span class="nw-label">Повернення</span><b class="pos">${total(f.refunds)}</b></div>` : "") +
+    `<div><span class="nw-label">Заощадження</span><b class="${f.net < 0 ? "neg" : "pos"}">${total(f.net)}</b></div>` +
+    `<div><span class="nw-label">Норма заощаджень</span><b class="${f.net < 0 ? "neg" : ""}">${rate === null ? "—" : rate.toFixed(0) + "%"}</b></div>`;
+  renderRule(f);
+  renderMonthly(f);
 }
 
-function renderRule() {
-  const f = flows((t) => t.date.startsWith(YEAR));
+function renderRule(f) {
+  if (!hasEuroRate() || f.unavailable) {
+    $("rule").innerHTML = '<div class="note">Для розподілу бракує валютних курсів.</div>';
+    return;
+  }
   if (!f.income) { $("rule").innerHTML = `<div class="note">Немає доходів за ${YEAR}.</div>`; return; }
   const rows = [
     ["Потреби", f.needs, 50, "var(--needs)"],
@@ -405,7 +1005,7 @@ function renderRule() {
   ];
   $("rule").innerHTML = rows.map(([name, val, target, color]) => {
     const pct = (val / f.income) * 100;
-    return `<div class="rule">
+    return `<div class="rule" style="--target:${target}%">
       <span>${name}</span>
       <div class="track"><div class="fill" style="width:${Math.max(0, Math.min(100, pct)).toFixed(1)}%; background:${color}"></div></div>
       <span class="r num tgt ${pct > target && name !== "Заощадження" ? "warn" : pct < target && name === "Заощадження" ? "warn" : "dim"}">
@@ -413,64 +1013,166 @@ function renderRule() {
       </span>
     </div>`;
   }).join("") +
-  `<div class="note" style="margin-top:12px">Знаменник — увесь дохід за ${YEAR}. Заощадження = дохід − потреби − бажання. Перекази, обміни та зняття готівки в розрахунок не входять.</div>`;
+  `<div class="note detail">Частки розраховано від доходу за ${YEAR} рік. ` +
+  (f.refunds
+    ? `Потреби й бажання враховано до повернень. Із валових витрат ${eur0(f.gross)} повернулося ${eur0(f.refunds)}, тому сума часток може перевищувати 100%. Заощадження дорівнюють доходу за вирахуванням чистих витрат.`
+    : `Заощадження дорівнюють доходу за вирахуванням витрат.`) +
+  ` Перекази, обмін валют і зняття готівки не враховано.</div>`;
 }
 
-function renderMonthly() {
+const MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
+
+function monthlySeries() {
   const months = [...new Set(DATA.transactions.filter((t) => t.date.startsWith(YEAR)).map((t) => t.date.slice(0, 7)))].sort();
-  let ti = 0, ts = 0;
-  const rows = months.map((m) => {
-    const f = flows((t) => t.date.startsWith(m));
-    ti += f.income; ts += f.spend;
-    return `<tr>
-      <td class="num dim">${m}</td>
-      <td class="r num pos">${eur0(f.income)}</td>
-      <td class="r num neg">${eur0(f.spend)}</td>
-      <td class="r num ${f.net < 0 ? "neg" : "pos"}">${eur0(f.net)}</td>
+  return months.map((month) => ({
+    month, index: Number(month.slice(5)) - 1, ...flows((t) => t.date.startsWith(month)),
+  }));
+}
+
+function historyUrl(period, category = "") {
+  const params = new URLSearchParams({ period });
+  if (category) params.set("category", category);
+  return "#history?" + params;
+}
+
+function renderMonthly(annual) {
+  const series = monthlySeries();
+  const initialMonth = series.some((f) => f.month === chosenMonth) ? chosenMonth : series.at(-1)?.month || "";
+  const row = (title, f, isTotal = false) => {
+    const total = (amount) => hasEuroRate() && !f.unavailable ? eur0(amount) : "—";
+    return `<tr${isTotal ? ' class="total"' : ""}>
+      <td>${title}</td><td class="r num pos">${total(f.income)}</td>
+      <td class="r num neg">${total(f.spend)}</td>
+      <td class="r num ${f.net < 0 ? "neg" : "pos"}">${total(f.net)}</td>
     </tr>`;
-  }).join("");
-  $("monthly").innerHTML = rows + `<tr class="total">
-    <td>Разом</td><td class="r num pos">${eur0(ti)}</td>
-    <td class="r num neg">${eur0(ts)}</td>
-    <td class="r num ${ti - ts < 0 ? "neg" : "pos"}">${eur0(ti - ts)}</td></tr>`;
+  };
+  $("monthly").innerHTML = series.map((f) => row(
+    `<button data-month="${esc(f.month)}"><time datetime="${esc(f.month)}">${MONTHS[f.index].slice(0, 3)}<span class="month-tail">${MONTHS[f.index].slice(3)}</span></time></button>`, f
+  )).join("") + (series.length ? row("Разом", annual, true) : '<tr><td colspan="4" class="dim">За цей рік ще немає операцій.</td></tr>');
+  renderTrend(series);
+  const picker = $("trend-period");
+  picker.hidden = !series.length;
+  picker.innerHTML = series.map((f) => `<option value="${esc(f.month)}">${MONTHS[f.index]} ${esc(YEAR)}</option>`).join("");
+
+  function selectMonth(month, explicit) {
+    const selected = series.find((f) => f.month === month);
+    const selectedMonth = selected?.month || "";
+    picker.value = selectedMonth;
+    $("month-history").hidden = !selected;
+    $("month-history").href = historyUrl(selectedMonth);
+    if ($("trend-income")) {
+      $("trend-income").textContent = eur0(selected?.unavailable ? null : selected?.income);
+      $("trend-spend").textContent = eur0(selected?.unavailable ? null : selected?.spend);
+    }
+    const note = $("trend-note");
+    note.textContent = hasEuroRate() && selected?.skipped.length ? `Не враховано без курсу: ${selected.skipped.join(", ")}.` : "";
+    note.hidden = !note.textContent;
+    for (const b of document.querySelectorAll("[data-month]")) b.setAttribute("aria-pressed", b.dataset.month === selectedMonth);
+    if (explicit) { chosenMonth = selectedMonth; CAT_PERIOD = "month"; }
+    renderCats();
+  }
+  for (const b of document.querySelectorAll("[data-month]")) b.onclick = () => selectMonth(b.dataset.month, true);
+  picker.onchange = () => selectMonth(picker.value, true);
+  selectMonth(initialMonth, false);
+}
+
+function renderTrend(series) {
+  const chart = $("chart");
+  if (!series.length || !hasEuroRate()) {
+    chart.innerHTML = `<div class="note trend-empty">${!series.length ? "За цей рік ще немає операцій." : "Без курсу EUR графік недоступний."}</div>`;
+    return;
+  }
+  series = series.filter((f) => !f.unavailable);
+  if (!series.length) {
+    chart.innerHTML = '<div class="note trend-empty">Для графіка бракує валютних курсів.</div>';
+    return;
+  }
+  // Leave gaps for months with no records. Refunds can bring spending below zero.
+  const values = series.flatMap((f) => [f.income, f.spend]);
+  const low = Math.min(0, ...values), high = Math.max(0, ...values);
+  const step = 10 ** Math.floor(Math.log10(Math.max(high - low, 1)));
+  const top = Math.ceil(high / step) * step, bottom = Math.floor(low / step) * step;
+  const y = (value) => top === bottom ? 100 : (top - value) / (top - bottom) * 100;
+  const count = series.at(-1).index + 1;
+  const line = (key) => series.map((f, i) => {
+    const join = i && series[i - 1].index + 1 === f.index;
+    return `${join ? "L" : "M"}${(f.index + .5) * 1000 / count} ${y(f[key])}`;
+  }).join(" ");
+  const ticks = [...new Set([top, (top + bottom) / 2, bottom])];
+  chart.innerHTML = `
+    <div class="inline legend">
+      <span>Доходи <strong id="trend-income"></strong></span>
+      <span>Витрати <strong id="trend-spend"></strong></span>
+    </div>
+    <div class="plot">
+      ${ticks.map((v) => `<div class="axis" aria-hidden="true" style="--y:${y(v)}%"><span>${eur0(v)}</span></div>`).join("")}
+      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" overflow="visible">
+        <path stroke="var(--pos)" d="${line("income")}"/>
+        <path stroke="var(--neg)" stroke-dasharray="6 4" d="${line("spend")}"/>
+      </svg>
+      <div class="months" role="group" aria-label="Доходи й витрати за ${YEAR} рік" style="grid-template-columns:repeat(${count},minmax(0,1fr))">
+        ${series.map((f) => `<button type="button" data-month="${esc(f.month)}" style="grid-column:${f.index + 1};--income:${y(f.income)}%;--spend:${y(f.spend)}%"
+          data-short="${MONTHS[f.index].slice(0, 3)}" data-number="${f.month.slice(5)}"
+          aria-label="${MONTHS[f.index]}, доходи ${eur0(f.income)}, витрати ${eur0(f.spend)}"><span></span></button>`).join("")}
+      </div>
+    </div>`;
 }
 
 function renderCats() {
-  const prefix = CAT_PERIOD === "year" ? YEAR : new Date().toISOString().slice(0, 7);
-  const spend = {};
+  const selectedMonth = $("trend-period").value;
+  const [monthButton, yearButton] = $("cat-period").children;
+  monthButton.textContent = selectedMonth ? MONTHS[Number(selectedMonth.slice(5)) - 1] : "Місяць";
+  monthButton.disabled = !selectedMonth;
+  yearButton.textContent = YEAR;
+  const byMonth = CAT_PERIOD === "month" && selectedMonth;
+  selectSegment($("cat-period"), byMonth ? monthButton : yearButton);
+  const prefix = byMonth ? selectedMonth : YEAR;
+  const spend = new Map();
+  const excluded = new Set();
   for (const t of DATA.transactions) {
     if (t.mode !== "consumption" || !t.date.startsWith(prefix)) continue;
     const eur = toEur(-t.signed_amount_minor, t.currency);
-    if (eur === null || eur <= 0) continue;
-    const key = t.category_display;
-    if (!spend[key]) spend[key] = { eur: 0, bucket: DATA.buckets[t.category] };
-    spend[key].eur += eur;
+    if (eur === null) { excluded.add(t.currency); continue; }
+    if (eur <= 0) continue;
+    const item = spend.get(t.category) || { name: t.category_display, eur: 0 };
+    item.eur += eur;
+    spend.set(t.category, item);
   }
-  const rows = Object.entries(spend).sort((a, b) => b[1].eur - a[1].eur);
-  if (!rows.length) { $("cats").innerHTML = `<div class="note">Витрат за цей період немає.</div>`; return; }
+  const rows = [...spend].sort((a, b) => b[1].eur - a[1].eur);
+  if (!rows.length) {
+    $("cats").innerHTML = `<div class="note">${excluded.size ? "Немає курсів для розрахунку витрат." : "Витрат за цей період немає."}</div>`;
+    return;
+  }
   const max = rows[0][1].eur;
-  $("cats").innerHTML = rows.map(([name, v]) => `
-    <div class="catrow">
-      <span>${esc(name)} <span class="pill" style="color:${v.bucket === "needs" ? "var(--needs)" : "var(--wants)"}">${v.bucket === "needs" ? "потреба" : "бажання"}</span></span>
-      <span class="num dim">${eur0(v.eur)}</span>
-      <div class="track"><div class="bar" style="width:${(v.eur / max * 100).toFixed(1)}%; background:${v.bucket === "needs" ? "var(--needs)" : "var(--wants)"}"></div></div>
-    </div>`).join("");
+  const refunds = flows((t) => t.date.startsWith(prefix)).refunds;
+  $("cats").innerHTML = rows.map(([id, v]) => {
+    const needs = DATA.buckets[id] === "needs";
+    return `<a class="catrow" href="${esc(historyUrl(prefix, id))}">
+      <span>${esc(v.name)} <span class="pill" style="color:${needs ? "var(--needs)" : "var(--wants)"}">${needs ? "потреба" : "бажання"}</span></span>
+      <span class="num">${eur0(v.eur)} <span aria-hidden="true">›</span></span>
+      <span class="track"><span class="bar" style="width:${(v.eur / max * 100).toFixed(1)}%; background:${needs ? "var(--needs)" : "var(--wants)"}"></span></span>
+    </a>`;
+  }).join("") +
+    (excluded.size ? `<div class="note warn detail">Не враховано без курсу: ${esc([...excluded].join(", "))}.</div>` : "") +
+    (refunds ? `<div class="note detail">Витрати за категоріями показано до повернень (${eur0(refunds)}).</div>` : "");
 }
 
 function renderGroups() {
   const byGroup = {};
-  for (const [id, a] of Object.entries(DATA.accounts)) (byGroup[a.group || "Other"] ||= []).push(id);
+  for (const [id, a] of Object.entries(DATA.accounts)) {
+    if (!a.archived) (byGroup[a.group || "Other"] ||= []).push(id);
+  }
   const balOf = Object.fromEntries(DATA.balances.map((b) => [b.account_id, b]));
   const offSet = new Set(DATA.recon.filter((r) => r.residual_minor !== 0).map((r) => r.account_id));
 
   $("groups").innerHTML = Object.entries(byGroup).map(([group, ids]) => `
-    <div class="panel">
-      <h2>${esc(group)}</h2>
+    <div>
+      <h3>${esc(group)}</h3>
       ${ids.map((id) => {
         const minor = balOf[id] ? balOf[id].balance_minor : 0;
         const cur = DATA.accounts[id].currency;
         return `<div class="acct ${offSet.has(id) ? "off" : ""}">
-          <div><div class="nm">${esc(DATA.accounts[id].display_name)}</div><div class="id">${id}</div></div>
+          <div>${esc(DATA.accounts[id].display_name)} <span class="id">${esc(id)}${offSet.has(id) ? ' <span class="warn">Розбіжність</span>' : ""}</span></div>
           <div class="bal num ${minor < 0 ? "neg" : ""}">${fmt(minor, cur)}</div>
         </div>`;
       }).join("")}
@@ -479,15 +1181,18 @@ function renderGroups() {
 
 function renderRecon() {
   const off = DATA.recon.filter((r) => r.residual_minor !== 0);
-  if (!off.length) { $("recon-detail").innerHTML = `<div class="note">Усі рахунки сходяться.</div>`; return; }
+  if (!off.length) {
+    $("recon-detail").textContent = DATA.recon.length ? "Усі рахунки сходяться." : "Немає рахунків для звірки.";
+    return;
+  }
   $("recon-detail").innerHTML =
-    `<div class="note" style="margin-bottom:12px">Різниця між <b>BAL#</b> і сумою всіх транзакцій. Ненульова = у журналі бракує руху грошей.</div>
-    <table><thead><tr><th>Рахунок</th><th class="r">Баланс</th><th class="r">Сума транзакцій</th><th class="r">Розбіжність</th></tr></thead>
+    `<div class="note">На цих рахунках баланс відрізняється від суми всіх операцій.</div>
+    <table class="reconciliation stack"><thead><tr><th>Рахунок</th><th class="r">Баланс</th><th class="r">Сума транзакцій</th><th class="r">Розбіжність</th></tr></thead>
     <tbody>${off.map((r) => `<tr>
-      <td class="num">${r.account_id}</td>
-      <td class="r num dim">${fmt(r.balance_minor, r.currency)}</td>
-      <td class="r num dim">${fmt(r.sum_minor, r.currency)}</td>
-      <td class="r num warn">${fmt(r.residual_minor, r.currency)}</td>
+      <td title="${esc(r.account_id)}">${accountName(r.account_id)}</td>
+      <td class="r num dim" data-label="Баланс">${fmt(r.balance_minor, r.currency)}</td>
+      <td class="r num dim" data-label="Сума операцій">${fmt(r.sum_minor, r.currency)}</td>
+      <td class="r num warn" data-label="Розбіжність">${fmt(r.residual_minor, r.currency)}</td>
     </tr>`).join("")}</tbody></table>`;
 }
 
@@ -495,11 +1200,13 @@ function renderRecon() {
 
 function renderSubs() {
   const subs = DATA.subscriptions || [];
-  if (!subs.length) { $("subs-list").innerHTML = `<div class="note">Порожньо.</div>`; return; }
+  if (!subs.length) { $("subs-list").innerHTML = `<div class="note detail">Щоб додати першу підписку, заповни форму «Новий платіж».</div>`; return; }
 
   let active = 0, all = 0;
+  const skipped = new Set();
   for (const s of subs) {
-    const eur = toEur(s.monthly_minor, s.currency) || 0;
+    const eur = toEur(s.monthly_minor, s.currency);
+    if (eur === null) { if (s.monthly_minor) skipped.add(s.currency); continue; }
     all += eur;
     if (s.active) active += eur;
   }
@@ -507,25 +1214,27 @@ function renderSubs() {
   const byKind = {};
   for (const s of subs) (byKind[s.kind || "інше"] ||= []).push(s);
 
+  const total = (value) => hasEuroRate() && !skipped.size ? eur0(value) : "—";
   $("subs-list").innerHTML =
-    `<div class="kpi" style="margin-bottom:18px">
-      <div><span class="nw-label">Активні зараз</span><b>${eur0(active)}<span class="dim" style="font-size:13px">/міс</span></b></div>
-      <div><span class="nw-label">Разом з неактивними</span><b class="dim" style="font-size:15px">${eur0(all)}<span style="font-size:13px">/міс</span></b></div>
-      <div><span class="nw-label">На рік</span><b class="dim" style="font-size:15px">${eur0(active * 12)}</b></div>
+    (skipped.size || !hasEuroRate() ? '<div class="note warn detail">Для підсумків підписок бракує валютних курсів.</div>' : "") +
+    `<div class="kpi">
+      <div><span class="nw-label">Активні зараз</span><b>${total(active)}<small class="dim"> / міс.</small></b></div>
+      <div><span class="nw-label">Разом з неактивними</span><b class="dim">${total(all)}<small> / міс.</small></b></div>
+      <div><span class="nw-label">На рік</span><b class="dim">${total(active * 12)}</b></div>
     </div>` +
     Object.entries(byKind).map(([kind, list]) => `
-      <h2 style="margin-top:16px">${esc(kind)}</h2>
-      <table><tbody>${list.map((s) => {
+      <h3>${esc(kind)}</h3>
+      <table class="subscriptions stack" aria-label="${esc(kind)}"><tbody>${list.map((s) => {
         const eur = toEur(s.monthly_minor, s.currency);
         return `<tr class="${s.active ? "" : "off"}">
-          <td>${esc(s.name)}${s.note ? `<div class="dim" style="font-size:11px">${esc(s.note)}</div>` : ""}</td>
+          <td class="name">${esc(s.name)}${s.active ? "" : '<span class="caption">Неактивна</span>'}${s.note ? `<span class="caption">${esc(s.note)}</span>` : ""}</td>
           <td class="num dim">${s.amount_minor ? fmt(s.amount_minor, s.currency) : "—"} <span class="pill">${({monthly:"щомісяця",weekly:"щотижня",yearly:"щороку"})[s.period]}</span></td>
-          <td class="num dim">${s.source_account}</td>
+          <td class="dim" title="${esc(s.source_account)}">${accountName(s.source_account)}</td>
           <td class="r num">${eur === null ? "—" : eur0(eur) + "/міс"}</td>
-          <td class="r" style="white-space:nowrap">
-            <button class="btn ghost" data-edit="${s.sub_id}">ред.</button>
-            <button class="btn ghost" data-del="${s.sub_id}">✕</button>
-          </td>
+          <td class="r"><div class="actions">
+            <button class="btn ghost" data-edit="${esc(s.sub_id)}" aria-label="Редагувати ${esc(s.name)}" title="Редагувати"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4m-1-7 4 4L8 20l-5 1 1-5Z"/></svg></button>
+            <button class="btn ghost" data-del="${esc(s.sub_id)}" aria-label="Видалити ${esc(s.name)}" title="Видалити"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1.3 14.2a1 1 0 0 0 1 .8h9.4a1 1 0 0 0 1-.8L19 6M10 10v7m4-7v7"/></svg></button>
+          </div></td>
         </tr>`;
       }).join("")}</tbody></table>`).join("");
 
@@ -536,7 +1245,9 @@ function renderSubs() {
 function editSub(id) {
   const s = DATA.subscriptions.find((x) => x.sub_id === id);
   if (!s) return;
-  $("sub-form-title").textContent = "Редагувати: " + s.name;
+  $("sub-error").textContent = "";
+  $("sub-form-title").textContent = "Редагування · " + s.name;
+  $("jump-sub").textContent = "До форми ↓";
   $("s-id").value = s.sub_id;
   $("s-name").value = s.name;
   $("s-kind").value = s.kind;
@@ -547,19 +1258,41 @@ function editSub(id) {
   $("s-active").checked = s.active;
   $("s-reset").hidden = false;
   $("s-cur").textContent = s.currency;
+  $("s-name").focus();
 }
 
 function resetSubForm() {
+  $("sub-error").textContent = "";
   $("sub-form").reset();
   $("sub-form-title").textContent = "Новий платіж";
+  $("jump-sub").textContent = "+ Новий платіж";
   $("s-id").value = "";
   $("s-active").checked = true;
   $("s-reset").hidden = true;
   $("s-cur").textContent = curOf($("s-account").value);
 }
 
+async function postSubscription(url, body) {
+  const error = $("sub-error");
+  error.textContent = "";
+  try {
+    const response = await fetch(url, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(120000),
+    });
+    const result = await response.json();
+    if (response.ok && !result.error) return result;
+    error.textContent = result.error || "Не вдалося зберегти зміни. Онови дані.";
+  } catch {
+    error.textContent = "Зв’язок із сервером перервано. Онови дані, щоб перевірити зміни.";
+  }
+}
+
+// Ready → submit → locked. Ignore repeated submits until success (reset) or failure (keep draft).
 async function saveSub(ev) {
   ev.preventDefault();
+  const controls = $("sub-controls");
+  if (controls.disabled) return;
   const body = {
     sub_id: $("s-id").value || undefined,
     name: $("s-name").value.trim(),
@@ -570,23 +1303,26 @@ async function saveSub(ev) {
     note: $("s-note").value.trim(),
     active: $("s-active").checked,
   };
-  const res = await (await fetch("/api/subscription", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  })).json();
-  if (res.error) return toast("Помилка: " + res.error);
-  DATA.subscriptions = res.subscriptions;
-  resetSubForm();
-  renderSubs();
-  toast("Збережено");
+  controls.disabled = true;
+  $("s-save").textContent = "Зберігаю…";
+  try {
+    const res = await postSubscription("/api/subscription", body);
+    if (!res) return;
+    DATA.subscriptions = res.subscriptions;
+    resetSubForm();
+    renderSubs();
+    toast("Збережено");
+  } finally {
+    controls.disabled = false;
+    $("s-save").textContent = "Зберегти";
+  }
 }
 
 async function delSub(id) {
   const s = DATA.subscriptions.find((x) => x.sub_id === id);
   if (!confirm(`Видалити «${s ? s.name : id}»? На транзакції це не вплине.`)) return;
-  const res = await (await fetch("/api/subscription/delete", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sub_id: id }),
-  })).json();
-  if (res.error) return toast("Помилка: " + res.error);
+  const res = await postSubscription("/api/subscription/delete", { sub_id: id });
+  if (!res) return;
   DATA.subscriptions = res.subscriptions;
   renderSubs();
   toast("Видалено");
@@ -594,26 +1330,85 @@ async function delSub(id) {
 
 // ── history ────────────────────────────────────────────────────────────────
 
+let shown = 0;
+const filterKeys = ["q", "category", "account", "mode", "from", "to", "amount"];
+
+// Compare magnitudes in the original currency, including satoshis.
+function searchAmount(text) {
+  const clean = text.replace(/\s/g, "").replace(/^[−+-]/, "").replace(",", ".");
+  return /^(?:\d+|\d*\.\d{1,8})$/.test(clean) ? Number(clean) : null;
+}
+
+function filterHistory(rows, filters) {
+  const { q, account, category, mode, from, to, amount } = filters;
+  const query = q.toLowerCase();
+  const price = searchAmount(query);
+  const exact = searchAmount(amount);
+  const date = query.replace(/^(\d{2})\.(\d{2})\.(\d{4})$/, "$3-$2-$1");
+  return rows.filter((t) => {
+    if ((account && t.source_account !== account) || (category && t.category !== category) ||
+        (mode && t.mode !== mode) || (from && t.date < from) || (to && t.date > to)) return false;
+    const value = Math.abs(t.signed_amount_minor) / factor(t.currency);
+    if (amount && value !== exact) return false;
+    return !query || t.date === date || price === value || (t.description || "").toLowerCase().includes(query) ||
+      (t.subcategory || "").toLowerCase().includes(query) || (t.category_display || "").toLowerCase().includes(query);
+  }).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+function resetHistory(period = "", category = "", query = "") {
+  for (const key of filterKeys) $("h-" + key).value = key === "q" ? query : "";
+  if (/^\d{4}(-(?:0[1-9]|1[0-2]))?$/.test(period)) {
+    const [year, month] = period.split("-");
+    $("h-from").value = month ? period + "-01" : year + "-01-01";
+    $("h-to").value = month ? localDate(new Date(Number(year), Number(month), 0)) : year + "-12-31";
+    if (category) {
+      $("h-category").value = category;
+      $("h-mode").value = "consumption";
+    }
+  }
+  shown = 0;
+  renderHistory();
+}
+
 function renderHistory() {
-  const q = $("h-q").value.trim().toLowerCase();
-  const acct = $("h-account").value;
-  const mode = $("h-mode").value;
-  const limit = parseInt($("h-limit").value, 10);
+  const filters = Object.fromEntries(filterKeys.map((key) => [key, $("h-" + key).value.trim()]));
+  const { from, to, amount } = filters;
+  const pageSize = Number($("h-limit").value);
+  const limit = shown || pageSize;
+  const error = from && to && from > to ? "Початкова дата має бути не пізнішою за кінцеву."
+    : amount && searchAmount(amount) === null ? "Введи суму цифрами, наприклад 12,50." : "";
+  $("h-error").textContent = error;
+  $("h-reset").hidden = !Object.values(filters).some(Boolean);
+  const active = ["category", "account", "mode"].filter((key) => filters[key])
+    .map((key) => $("h-" + key).selectedOptions[0].textContent);
+  const shortDate = (date) => date.split("-").reverse().join(".");
+  if (from || to) active.push([from && "з " + shortDate(from), to && "до " + shortDate(to)].filter(Boolean).join(" "));
+  if (amount) active.push("сума " + amount);
+  $("h-active").hidden = !active.length;
+  $("h-active").textContent = active.join(" · ");
+  $("h-all").hidden = !filters.q || !active.length;
 
-  const rows = DATA.transactions
-    .filter((t) => (!q || t.description.toLowerCase().includes(q) || (t.subcategory || "").toLowerCase().includes(q))
-                && (!acct || t.source_account === acct)
-                && (!mode || t.mode === mode))
-    .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-
-  $("h-count").textContent = `${rows.length} операцій · показано ${Math.min(rows.length, limit)}`;
-  $("h-body").innerHTML = rows.slice(0, limit).map((t) => `<tr>
-    <td class="num dim">${t.date}</td>
+  const rows = error ? [] : filterHistory(DATA.transactions, filters);
+  $("h-more").hidden = rows.length <= limit;
+  $("h-more").textContent = `Показати ще ${Math.min(pageSize, Math.max(0, rows.length - limit))}`;
+  $("h-more").onclick = () => {
+    shown = limit + pageSize;
+    saveHistoryView();
+    renderHistory();
+    $("h-body").children[limit]?.focus();
+  };
+  $("h-count").textContent = rows.length ? `Показано ${Math.min(rows.length, limit)} із ${rows.length}` : "";
+  $("history-table").hidden = !rows.length;
+  $("h-empty").hidden = rows.length > 0 || Boolean(error);
+  $("h-empty").textContent = !DATA.transactions.length ? "Ще немає проведених операцій."
+    : active.length ? "За вибраними фільтрами нічого не знайдено." : "За цим запитом нічого не знайдено.";
+  $("h-body").innerHTML = rows.slice(0, limit).map((t) => `<tr tabindex="-1">
+    <td class="num dim">${esc(t.date)}</td>
     <td>${esc(t.description) || "<span class='dim'>—</span>"}</td>
     <td><span class="pill ${t.mode}">${esc(t.category_display)}</span></td>
     <td class="dim">${esc(t.subcategory) || "—"}</td>
-    <td class="num dim">${t.source_account}</td>
-    <td class="r num ${t.signed_amount_minor < 0 ? "neg" : "pos"}">${fmt(t.signed_amount_minor, t.currency)}</td>
+    <td class="dim" title="${esc(t.source_account)}">${accountName(t.source_account)}</td>
+    <td class="r num ${t.signed_amount_minor < 0 ? "neg" : "pos"}">${fmt(t.signed_amount_minor, t.currency).replaceAll("\u00a0", " ")}</td>
   </tr>`).join("");
 }
 
@@ -621,57 +1416,224 @@ function renderHistory() {
 
 function describe(e) {
   if (e.kind === "transfer") {
-    return `<span class="pill movement">переказ</span> ${e.from_account} → ${e.to_account}${e.description ? " · " + esc(e.description) : ""}`;
+    return `<span class="pill movement">Переказ</span> ${accountName(e.from_account)} → ${accountName(e.to_account)}${e.description ? " · " + esc(e.description) : ""}`;
   }
-  return `<span class="pill">${esc(DATA.categories[e.category].display_name)}</span> ${e.account}` +
+  return `<span class="pill">${esc(DATA.categories[e.category]?.display_name || e.category)}</span> ${accountName(e.account)}` +
     (e.subcategory ? ` · <span class="dim">${esc(e.subcategory)}</span>` : "") +
     (e.description ? " · " + esc(e.description) : "");
 }
 function amountOf(e) {
   if (e.kind === "transfer") {
-    return `<span class="neg">−${e.from_amount} ${curOf(e.from_account)}</span> / <span class="pos">+${e.to_amount} ${curOf(e.to_account)}</span>`;
+    return `<span class="neg">−${esc(e.from_amount)} ${curOf(e.from_account)}</span><span class="pos">+${esc(e.to_amount)} ${curOf(e.to_account)}</span>`;
   }
   const out = e.direction === "out";
-  return `<span class="${out ? "neg" : "pos"}">${out ? "−" : "+"}${e.amount} ${curOf(e.account)}</span>`;
+  return `<span class="${out ? "neg" : "pos"}">${out ? "−" : "+"}${esc(e.amount)} ${curOf(e.account)}</span>`;
+}
+
+// Local or rejected → send → unconfirmed (durable before the request).
+// Confirmed or duplicate → removed. Rejected → editable. Missing reply → retry the same ID.
+// Only rows in this request can leave the queue. A new draft can arrive during the request.
+function settleQueue(rows, sent, results) {
+  const byId = new Map(results.map((r) => [r.update_id, r]));
+  return rows.flatMap((e) => {
+    if (!sent.has(e.update_id)) return [e];
+    const r = byId.get(e.update_id);
+    if (r?.status === "written" || r?.status === "duplicate") return [];
+    if (r?.status === "error") return [{ ...e, _status: "error", _detail: r.detail }];
+    return [e];
+  });
 }
 
 function renderQueue() {
-  $("q-count").textContent = PENDING.length;
-  $("sync").disabled = PENDING.length === 0;
-  $("q-empty").hidden = PENDING.length > 0;
-  $("q-table").hidden = PENDING.length === 0;
-  $("q-clear").hidden = PENDING.length === 0;
-
-  $("q-body").innerHTML = PENDING.map((e, i) => `<tr class="${e._status || ""}">
-    <td class="num dim">${e.date}</td>
-    <td>${describe(e)}${e._detail ? `<div class="dim" style="font-size:11px">${esc(e._detail)}</div>` : ""}</td>
-    <td class="r num">${amountOf(e)}</td>
-    <td class="r"><button class="btn ghost" data-drop="${i}">✕</button></td>
-  </tr>`).join("");
-
-  for (const b of $("q-body").querySelectorAll("[data-drop]")) {
-    b.onclick = () => { PENDING.splice(+b.dataset.drop, 1); savePending(); renderQueue(); };
+  const count = PENDING.length;
+  $("q-count").textContent = count;
+  if (!count) $("entry-feedback").textContent = "";
+  $("jump-queue").hidden = !count;
+  $("jump-queue").textContent = `Черга · ${count} ↓`;
+  $("sync").disabled = !count || Boolean(batch || editing || $("composer").disabled);
+  $("q-empty").hidden = count > 0 || Boolean($("queue-error").textContent);
+  $("q-hint").hidden = !count;
+  const review = batch ? [] : PENDING.filter((e) => e._status);
+  const active = batch?.size ?? review.length;
+  const waiting = count - active;
+  const label = batch ? "Надсилання" : review.some((e) => e._status === "error") ? "Перевір записи" : "Без підтвердження";
+  const progress = active ? `${label} · ${active}` + (waiting > 0 ? ` (+${waiting} у черзі)` : "") : "";
+  $("q-hint").textContent = progress || "Лише в браузері";
+  $("pending-link").hidden = !count;
+  $("pending-link").classList.toggle("warn", review.length > 0);
+  $("pending-status").textContent = progress || `Не надіслано · ${count}`;
+  $("q-table").hidden = !count;
+  $("q-clear").hidden = !count;
+  $("q-clear").disabled = Boolean(batch || editing || $("composer").disabled);
+  $("q-body").innerHTML = PENDING.map((e, i) => {
+    const sending = batch?.has(e.update_id);
+    const uncertain = e._status === "unconfirmed";
+    const note = sending ? "Надсилається…" : uncertain
+      ? "Немає підтвердження. Перед повторною синхронізацією перевір історію."
+      : e._detail;
+    const label = e.description || `№${i + 1}`;
+    return `<tr class="${sending ? "" : esc(e._status || "")}">
+      <td class="num dim">${esc(e.date)}</td>
+      <td>${describe(e)}${note ? `<div class="reason">${esc(note)}</div>` : ""}</td>
+      <td class="r num">${amountOf(e)}</td>
+      <td class="r"><div class="actions">
+        <button class="btn ghost" data-correct="${e.update_id}" aria-label="Редагувати операцію ${esc(label)}" title="Редагувати" ${sending || uncertain || editing ? "disabled" : ""}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4m-1-7 4 4L8 20l-5 1 1-5Z"/></svg></button>
+        <button class="btn ghost" data-drop="${e.update_id}" aria-label="Прибрати операцію ${esc(label)} з черги" title="Прибрати з черги" ${sending || editing ? "disabled" : ""}><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+      </div></td>
+    </tr>`;
+  }).join("");
+  for (const b of $("q-body").querySelectorAll("[data-correct]")) {
+    b.onclick = () => editEntry(PENDING.find((e) => e.update_id === Number(b.dataset.correct)));
   }
+  for (const b of $("q-body").querySelectorAll("[data-drop]")) {
+    b.onclick = () => removeEntries(PENDING.filter((e) => e.update_id === Number(b.dataset.drop)));
+  }
+}
+
+// A second tab must not discard an unconfirmed row while its request is still in flight.
+async function withSyncLock(action) {
+  if (!navigator.locks) return action();
+  return navigator.locks.request(PENDING_KEY + ":sync", { ifAvailable: true }, (lock) => {
+    if (lock) return action();
+    $("sync-status").textContent = "Синхронізація вже триває в іншій вкладці.";
+    return false;
+  });
+}
+
+async function removeEntries(entries) {
+  if ($("composer").disabled || !entries.length || editing || entries.some((e) => batch?.has(e.update_id))) return;
+  const question = entries.length === 1 ? "Прибрати цю операцію з черги?" : `Прибрати всі ${entries.length} операцій з черги?`;
+  if (!confirm(question + " Уже записані операції залишаться в історії.")) return;
+  const originals = new Set(entries.map((e) => JSON.stringify(e)));
+  const remove = () => updateQueue((rows) => {
+    const kept = rows.filter((e) => !originals.has(JSON.stringify(e)));
+    return kept.length === rows.length - entries.length ? kept : null;
+  });
+  const ok = entries.some((e) => e._status === "unconfirmed") ? await withSyncLock(remove) : await remove();
+  if (ok) {
+    $("entry-feedback").textContent = "";
+    if (!batch) $("sync-status").textContent = "";
+  }
+  renderQueue();
 }
 
 // ── entry form ─────────────────────────────────────────────────────────────
 
-function setKind(kind) {
-  KIND = kind;
-  for (const b of $("kind").children) b.classList.toggle("on", b.dataset.kind === kind);
-  const isTransfer = kind === "transfer";
-  $("w-single").hidden = isTransfer;
-  $("w-transfer").hidden = !isTransfer;
-  $("w-dir").hidden = kind !== "movement";
+function selectSegment(group, active) {
+  for (const button of group.children) {
+    button.classList.toggle("on", button === active);
+    button.setAttribute("aria-pressed", button === active);
+  }
+}
 
-  if (!isTransfer) {
-    const mode = kind === "expense" ? "consumption" : kind === "income" ? "income" : "movement";
-    $("f-category").innerHTML = Object.entries(DATA.categories)
-      .filter(([, c]) => c.mode === mode)
-      .map(([id, c]) => `<option value="${id}">${esc(c.display_name)}</option>`).join("");
+function renderFrequent() {
+  const counts = new Map();
+  if (KIND === "expense") {
+    for (const t of DATA.transactions) {
+      if (DATA.categories[t.category]?.mode === "consumption") {
+        counts.set(t.category, (counts.get(t.category) || 0) + 1);
+      }
+    }
+  }
+  const shortcuts = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  $("frequent").hidden = !shortcuts.length;
+  $("frequent").innerHTML = shortcuts.map(([id]) =>
+    `<button type="button" data-category="${esc(id)}" aria-pressed="${$("f-category").value === id}">${esc(DATA.categories[id].display_name)}</button>`
+  ).join("");
+  for (const b of $("frequent").children) {
+    b.onclick = () => {
+      if ($("f-category").value === b.dataset.category) return;
+      $("f-category").value = b.dataset.category;
+      categoryChanged();
+    };
+  }
+}
+
+function categoryChanged() {
+  $("f-subcategory").value = "";
+  $("entry-feedback").textContent = "";
+  for (const b of $("frequent").children) b.setAttribute("aria-pressed", b.dataset.category === $("f-category").value);
+}
+
+function setKind(kind) {
+  if (kind !== KIND) $("f-subcategory").value = "";
+  KIND = kind;
+  $("entry-error").textContent = "";
+  $("entry-feedback").textContent = "";
+  selectSegment($("kind"), $("kind").querySelector(`[data-kind="${kind}"]`));
+  const transfer = kind === "transfer";
+  for (const id of ["w-single", "w-account", "w-category", "w-subcategory"]) $(id).hidden = transfer;
+  $("f-account").disabled = $("f-category").disabled = transfer;
+  $("w-transfer").hidden = !transfer;
+  $("w-dir").hidden = kind !== "movement";
+  $("movement-help").hidden = kind !== "movement";
+  $("toggle-extra").textContent = transfer ? "Опис" : "Підкатегорія та опис";
+  if (!transfer) {
+    const mode = kind === "expense" ? "consumption" : kind;
+    // Keep an old one-sided transfer editable, but create new internal transfers with both accounts.
+    const placeholder = kind === "movement" ? '<option value="" disabled selected>Вибери категорію</option>' : "";
+    $("f-category").innerHTML = placeholder + Object.entries(DATA.categories)
+      .filter(([id, c]) => c.mode === mode && (id !== "internal_transfer" || editing?.entry.category === id))
+      .map(([id, c]) => `<option value="${esc(id)}">${esc(c.display_name)}</option>`).join("");
     $("f-dir").value = kind === "income" ? "in" : "out";
   }
+  renderFrequent();
   updateHints();
+}
+
+function setExtra(open) {
+  $("toggle-extra").setAttribute("aria-expanded", open);
+}
+
+function editEntry(entry) {
+  if ($("composer").disabled || editing || !entry || batch?.has(entry.update_id) || entry._status === "unconfirmed") return;
+  const controls = [...$("entry").querySelectorAll("input:not([type=checkbox]), select")];
+  const values = Object.fromEntries(controls.map((el) => [el.id, el.value]));
+  editing = { entry, kind: KIND, values, autoDate, extra: $("toggle-extra").getAttribute("aria-expanded") };
+  autoDate = false;
+  $("entry-title").textContent = "Редагування операції";
+  $("entry-action").textContent = "Зберегти зміни";
+  $("cancel-edit").hidden = false;
+  for (const el of controls) if (el.tagName === "INPUT") el.value = "";
+  const transfer = entry.kind === "transfer";
+  const mode = DATA.categories[entry.category]?.mode;
+  setKind(transfer ? "transfer" : mode === "consumption" ? "expense" : mode || (entry.direction === "in" ? "income" : "expense"));
+  $("f-date").value = entry.date;
+  updateDate();
+  $("f-desc").value = entry.description || "";
+  $("f-subcategory").value = entry.subcategory || "";
+  if (transfer) {
+    $("f-from").value = entry.from_account;
+    $("f-to").value = entry.to_account;
+    $("f-from-amount").value = entry.from_amount;
+    $("f-to-amount").value = entry.to_amount;
+  } else {
+    $("f-account").value = entry.account;
+    $("f-amount").value = entry.amount;
+    $("f-category").value = entry.category;
+    $("f-dir").value = entry.direction;
+    renderFrequent();
+  }
+  setExtra(true);
+  updateHints();
+  renderQueue();
+  $(transfer ? "f-from-amount" : "f-amount").focus({ preventScroll: true });
+  $("entry-title").scrollIntoView({ block: "start" });
+}
+
+function finishEdit() {
+  const draft = editing;
+  editing = null;
+  $("entry-title").textContent = "Нова операція";
+  $("cancel-edit").hidden = true;
+  setKind(draft.kind);
+  for (const [id, value] of Object.entries(draft.values)) $(id).value = value;
+  autoDate = draft.autoDate;
+  updateDate();
+  setExtra(draft.extra);
+  updateHints();
+  renderFrequent();
+  renderQueue();
 }
 
 function updateHints() {
@@ -681,6 +1643,11 @@ function updateHints() {
   $("f-to-cur").textContent = tc;
 
   const hint = $("fx-hint");
+  if (!fc || !tc) {
+    hint.hidden = true;
+    $("f-to-amount").readOnly = false;
+    return;
+  }
   if (fc === tc) {
     hint.hidden = true;
     $("f-to-amount").value = $("f-from-amount").value;
@@ -701,80 +1668,128 @@ function updateHints() {
   }
 }
 
-function enqueue(ev) {
+function moneyValue(value, currency) {
+  const clean = value.trim().replace(",", ".");
+  if (!/^(?:\d+|\d*\.\d+)$/.test(clean) || !Number.isFinite(Number(clean)) || Number(clean) <= 0) return null;
+  if ((clean.split(".")[1] || "").length > places(currency)) return null;
+  return clean;
+}
+
+async function enqueue(ev) {
   ev.preventDefault();
+  const error = $("entry-error");
+  error.textContent = "";
+  updateDate();
   const date = $("f-date").value;
   const description = $("f-desc").value.trim();
+  const update_id = editing?.entry.update_id ?? newUpdateId();
   let entry;
 
   if (KIND === "transfer") {
     const from = $("f-from").value, to = $("f-to").value;
-    if (from === to) return toast("Рахунки мають відрізнятися");
-    const fa = $("f-from-amount").value.replace(",", "."), ta = $("f-to-amount").value.replace(",", ".");
-    if (!(parseFloat(fa) > 0) || !(parseFloat(ta) > 0)) return toast("Обидві суми мають бути > 0");
-    entry = { kind: "transfer", update_id: newUpdateId(), date, from_account: from, from_amount: fa, to_account: to, to_amount: ta, description };
+    if (!from || !to || from === to) return error.textContent = "Вибери два різні рахунки.";
+    const fa = moneyValue($("f-from-amount").value, curOf(from)), ta = moneyValue($("f-to-amount").value, curOf(to));
+    if (fa && !$("f-to-amount").value.trim()) {
+      error.textContent = `Вкажи отриману суму в ${curOf(to)}.`;
+      $("f-to-amount").focus();
+      return;
+    }
+    if (!fa || !ta) return error.textContent = "Перевір обидві суми та кількість цифр після коми.";
+    entry = { kind: "transfer", update_id, date, from_account: from, from_amount: fa, to_account: to, to_amount: ta, description };
   } else {
-    const amount = $("f-amount").value.replace(",", ".");
-    if (!(parseFloat(amount) > 0)) return toast("Сума має бути > 0");
+    const account = $("f-account").value;
+    const amount = moneyValue($("f-amount").value, curOf(account));
+    if (!amount) return error.textContent = `Вкажи суму більшу за нуль, до ${places(curOf(account))} цифр після коми.`;
     entry = {
-      kind: "tx", update_id: newUpdateId(), date, account: $("f-account").value, amount,
+      kind: "tx", update_id, date, account, amount,
       direction: KIND === "income" ? "in" : KIND === "expense" ? "out" : $("f-dir").value,
       category: $("f-category").value, subcategory: $("f-subcategory").value.trim(), description,
     };
   }
 
-  PENDING.push(entry);
-  savePending();
-  renderQueue();
-  for (const id of ["f-amount", "f-from-amount", "f-to-amount", "f-desc"]) $(id).value = "";
-  toast("Додано в чергу");
+  const original = editing?.entry;
+  if ($("composer").disabled) return;
+  $("composer").disabled = true;
+  $("sync").disabled = $("q-clear").disabled = true;
+  const ok = await updateQueue((rows) => {
+    if (!original) return [...rows, entry];
+    const index = rows.findIndex((e) => e.update_id === original.update_id);
+    if (JSON.stringify(rows[index]) !== JSON.stringify(original)) return null;
+    rows[index] = entry;
+    return rows;
+  });
+  $("composer").disabled = false;
+  if (!ok) {
+    renderQueue();
+    error.textContent = $("queue-error").textContent;
+    return;
+  }
+  if (original) {
+    finishEdit();
+  } else {
+    for (const id of ["f-amount", "f-from-amount", "f-to-amount", "f-desc", "f-subcategory"]) $(id).value = "";
+    if (!$("keep-date").checked) autoDate = true;
+    updateDate();
+    renderQueue();
+  }
+  $("entry-feedback").textContent = original ? "Зміни збережено в черзі" : "Додано в чергу";
+  if (!batch) $("sync-status").textContent = "";
+  if (matchMedia("(pointer: fine)").matches) $(KIND === "transfer" ? "f-from-amount" : "f-amount").focus();
+  if ($("jump-queue").offsetWidth) $("sync").scrollIntoView({ block: "nearest" });
 }
 
 // ── sync ───────────────────────────────────────────────────────────────────
 
 async function sync() {
-  $("sync").disabled = true;
-  $("sync-status").textContent = "Запис у DynamoDB...";
-
-  // The update_id travels with the row, so re-syncing the same row is a no-op on
-  // the server rather than a duplicate. Only the UI-only fields get stripped.
-  const entries = PENDING.map(({ _status, _detail, ...e }) => e);
-
-  let res;
-  try {
-    res = await (await fetch("/api/sync", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entries }),
-    })).json();
-  } catch (err) {
-    $("sync-status").textContent = "";
-    $("sync").disabled = false;
-    return toast("Немає зв'язку з сервером: " + err.message);
-  }
-  if (res.error) {
-    $("sync-status").textContent = "";
-    $("sync").disabled = false;
-    return toast("Помилка: " + res.error);
-  }
-
-  const byId = Object.fromEntries(res.results.map((r) => [r.update_id, r]));
-  const counts = { written: 0, duplicate: 0, error: 0 };
-  for (const r of res.results) counts[r.status]++;
-  for (const e of PENDING) {
-    const r = byId[e.update_id];
-    if (r) { e._status = r.status; e._detail = r.status === "written" ? "" : r.detail; }
-  }
+  if (batch || editing || $("composer").disabled || !PENDING.length) return;
+  const snapshot = PENDING;
+  batch = new Set(snapshot.map((e) => e.update_id));
+  $("sync-status").textContent = "Синхронізація…";
+  $("entry-feedback").textContent = "";
   renderQueue();
-  $("sync-status").textContent = `${counts.written} записано · ${counts.duplicate} вже було · ${counts.error} з помилкою`;
 
-  // Failures stay in the queue so they can be fixed and re-synced; the rest go.
-  PENDING = PENDING.filter((e) => e._status === "error");
-  savePending();
-  setTimeout(() => refresh(), counts.error ? 1500 : 700);
+  async function send() {
+    const claimed = await updateQueue((rows) => {
+      if (JSON.stringify(rows) !== JSON.stringify(snapshot)) return null;
+      return rows.map((e) => ({ ...e, _status: "unconfirmed", _detail: "" }));
+    });
+    if (!claimed) {
+      $("sync-status").textContent = "Нічого не надіслано.";
+      return;
+    }
+    const entries = snapshot.map(({ _status, _detail, ...e }) => e);
+    const response = await fetch("/api/sync", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entries }),
+      signal: AbortSignal.timeout(120000),
+    });
+    const res = await response.json();
+    if (!response.ok || !Array.isArray(res.results)) throw new Error("Missing sync response");
+    const results = res.results.filter((r) => batch.has(r.update_id));
+    const saved = await updateQueue((rows) => settleQueue(rows, batch, results));
+    const counts = { written: 0, duplicate: 0, error: 0 };
+    for (const r of results) if (Object.hasOwn(counts, r.status)) counts[r.status]++;
+    const missing = batch.size - counts.written - counts.duplicate - counts.error;
+    $("sync-status").textContent = saved
+      ? `${counts.written} записано · ${counts.duplicate} вже було · ${counts.error} з помилкою` +
+        (missing ? ` · ${missing} без підтвердження` : "")
+      : "Відповідь отримано, але чергу не оновлено. Перевір історію.";
+    refresh();
+  }
+
+  try {
+    await withSyncLock(send);
+  } catch {
+    $("sync-status").textContent = "Сервер не підтвердив запис. Чергу збережено. Перевір історію й повтори синхронізацію.";
+  } finally {
+    batch = null;
+    renderQueue();
+  }
 }
 
 function toast(msg) {
   const el = document.createElement("div");
   el.className = "toast";
+  el.setAttribute("role", "status");
   el.textContent = msg;
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 2600);
@@ -782,58 +1797,212 @@ function toast(msg) {
 
 // ── boot ───────────────────────────────────────────────────────────────────
 
+// Initial or displayed + refresh -> loading. The most recent request owns the display.
+// Success replaces the view. Failure leaves the existing form and data in place.
+let refreshAttempt = 0;
 async function refresh() {
-  DATA = await (await fetch("/api/data")).json();
-  if (DATA.error) return toast("Помилка: " + DATA.error);
+  const firstLoad = !DATA;
+  const attempt = ++refreshAttempt;
+  const notice = $("load-status");
+  $("refresh").disabled = true;
+  notice.classList.remove("error");
+  notice.textContent = "Завантажую дані…";
+  notice.hidden = Boolean(DATA);
+  try {
+    const response = await fetch("/api/data", { signal: AbortSignal.timeout(20000) });
+    const result = await response.json();
+    if (attempt !== refreshAttempt) return;
+    if (!response.ok || result.error) throw new Error(result.error);
+    DATA = result;
+  } catch (error) {
+    if (attempt !== refreshAttempt) return;
+    notice.hidden = false;
+    notice.classList.add("error");
+    notice.textContent = (DATA ? "Показано попередні дані. " : "") +
+      (error.message.includes("ExpiredToken")
+        ? "Сеанс MFA завершився. Перезапусти трекер і натисни «Оновити дані»."
+        : "Не вдалося завантажити дані. Перевір з’єднання й натисни «Оновити дані».");
+    return;
+  } finally {
+    if (attempt === refreshAttempt) $("refresh").disabled = false;
+  }
+  notice.hidden = true;
+  $("workspace").hidden = false;
+  const historyAccount = $("h-account").value;
+  const historyCategory = $("h-category").value;
+  const names = new Map(DATA.transactions.map((t) => [t.category, t.category_display || t.category]));
+  $("h-category").innerHTML = '<option value="">усі</option>' + [...names]
+    .sort((a, b) => a[1].localeCompare(b[1], "uk"))
+    .map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("");
+  if (names.has(historyCategory)) $("h-category").value = historyCategory;
 
-  const opts = Object.entries(DATA.accounts).map(([id, a]) => `<option value="${id}">${esc(a.display_name)}</option>`).join("");
+  const category = $("f-category").value;
+  const direction = $("f-dir").value;
+  const option = ([id, a]) => `<option value="${esc(id)}">${esc(a.display_name)}</option>`;
+  const opts = Object.entries(DATA.accounts).filter(([, a]) => !a.archived).map(option).join("");
   for (const id of ["f-account", "f-from", "f-to", "s-account"]) {
     const keep = $(id).value;
     $(id).innerHTML = opts;
-    if (keep) $(id).value = keep;
+    if (keep || (editing && id !== "s-account")) $(id).value = keep;
   }
-  if (!$("f-to").value || $("f-to").value === $("f-from").value) $("f-to").selectedIndex = 1;
-  $("h-account").innerHTML = `<option value="">усі</option>` + opts;
+  if (firstLoad && $("f-to").value === $("f-from").value) $("f-to").selectedIndex = 1;
+  $("h-account").innerHTML = `<option value="">усі</option>` + Object.entries(DATA.accounts).map(option).join("");
+  if (DATA.accounts[historyAccount]) $("h-account").value = historyAccount;
   $("subcats").innerHTML = (DATA.subcategories || []).map((s) => `<option>${esc(s)}</option>`).join("");
   $("s-cur").textContent = curOf($("s-account").value);
 
-  renderHeader(); renderYtd(); renderRule(); renderMonthly(); renderGroups();
-  renderCats(); renderRecon(); renderSubs(); renderHistory(); renderQueue();
+  updateDate();
+  renderHeader(); renderYear(); renderGroups(); renderRecon(); renderSubs(); renderQueue();
+  if (firstLoad && location.hash.split("?")[0] === "#history") loadHistoryLink();
+  else renderHistory();
   setKind(KIND);
+  if (category || editing) $("f-category").value = category;
+  if (KIND === "movement") $("f-dir").value = direction;
+  renderFrequent();
+  if (firstLoad && location.hash === "#add?queue") focusQueue();
 }
 
-$("f-date").value = new Date().toISOString().slice(0, 10);
+readQueue();
+window.addEventListener("storage", (ev) => { if (ev.key === PENDING_KEY || !ev.key) readQueue(); });
+$("f-date").oninput = () => {
+  autoDate = false;
+  updateDate();
+};
+$("today").onclick = () => {
+  $("f-date").value = localDate();
+  updateDate();
+  $("f-date").focus();
+};
+updateDate();
+window.addEventListener("focus", updateDate);
+document.addEventListener("visibilitychange", updateDate);
+$("entry").addEventListener("focusin", updateDate);
 
-for (const b of document.querySelectorAll("nav button")) {
-  b.onclick = () => {
-    for (const x of document.querySelectorAll("nav button")) x.classList.toggle("on", x === b);
-    for (const s of document.querySelectorAll("main section")) s.hidden = s.id !== "tab-" + b.dataset.tab;
-  };
+$("year").onchange = () => {
+  YEAR = $("year").value;
+  chosenMonth = "";
+  renderYear();
+};
+
+// New tab or chart link → use its URL. Edits → replace this entry only.
+// Back, Forward or reload → restore this entry without putting searches in the URL.
+function saveHistoryView(hash = location.hash) {
+  const fields = Object.fromEntries([...filterKeys, "limit"].map((key) => [key, $("h-" + key).value]));
+  const expanded = $("h-toggle").getAttribute("aria-expanded");
+  history.replaceState({ trackerHistory: { fields, expanded, shown } }, "", hash);
 }
-for (const b of $("kind").children) b.onclick = () => setKind(b.dataset.kind);
+
+function loadHistoryLink() {
+  const saved = history.state?.trackerHistory;
+  $("h-toggle").setAttribute("aria-expanded", saved?.expanded ?? "false");
+  if (saved) {
+    for (const key of [...filterKeys, "limit"]) $("h-" + key).value = saved.fields[key];
+    shown = saved.shown;
+    renderHistory();
+    return;
+  }
+  const params = new URLSearchParams(location.hash.split("?")[1]);
+  resetHistory(params.get("period") || "", params.get("category") || "");
+  saveHistoryView();
+}
+
+function showTab() {
+  const links = Array.from(document.querySelectorAll("nav a"));
+  const tab = location.hash.split("?")[0];
+  const active = links.find((a) => a.hash === tab) || links[0];
+  for (const link of links) {
+    link.classList.toggle("on", link === active);
+    if (link === active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  for (const section of document.querySelectorAll("main section")) {
+    section.hidden = section.id !== "tab-" + active.dataset.tab;
+  }
+  if (active.dataset.tab === "overview") $("overview-charts").prepend($("trend"));
+  if (active.dataset.tab === "add") $("entry-side").append($("trend"));
+}
+// Two searches can have the same #history URL and different browser history states.
+window.addEventListener("popstate", () => {
+  showTab();
+  if (DATA && location.hash.split("?")[0] === "#history") loadHistoryLink();
+  if (location.hash === "#add?queue") {
+    focusQueue();
+  } else if (location.hash === "#overview" && jumpToRecon) {
+    $("reconciliation").scrollIntoView({ block: "center" });
+    jumpToRecon = false;
+  } else window.scrollTo(0, 0);
+});
+showTab();
+
+for (const b of $("kind").children) b.onclick = () => { if (KIND !== b.dataset.kind) setKind(b.dataset.kind); };
+$("f-category").onchange = categoryChanged;
+$("cancel-edit").onclick = finishEdit;
+function focusQueue() {
+  $("queue").focus({ preventScroll: true });
+  $("queue").scrollIntoView({ block: "start" });
+}
+$("jump-queue").onclick = focusQueue;
+$("toggle-extra").onclick = () => setExtra($("toggle-extra").getAttribute("aria-expanded") !== "true");
 for (const b of $("cat-period").children) {
   b.onclick = () => {
-    for (const x of $("cat-period").children) x.classList.toggle("on", x === b);
+    selectSegment($("cat-period"), b);
     CAT_PERIOD = b.dataset.p;
     renderCats();
   };
 }
 
 $("entry").onsubmit = enqueue;
+$("entry-extra").oninput = () => setExtra(true);
+$("entry").oninput = () => {
+  $("entry-feedback").textContent = "";
+  $("entry-error").textContent = "";
+};
+$("balances-toggle").onclick = () => {
+  const button = $("balances-toggle");
+  button.setAttribute("aria-expanded", button.getAttribute("aria-expanded") !== "true");
+};
+$("jump-sub").onclick = () => $("s-name").focus();
 $("sub-form").onsubmit = saveSub;
 $("s-reset").onclick = resetSubForm;
 $("s-account").onchange = () => { $("s-cur").textContent = curOf($("s-account").value); };
-$("sync").onclick = sync;
-$("refresh").onclick = refresh;
-$("q-clear").onclick = () => {
-  if (confirm(`Прибрати всі ${PENDING.length} операцій з черги? У базу вони не потраплять.`)) {
-    PENDING = []; savePending(); renderQueue();
-  }
+$("sync").onclick = () => {
+  sync();
+  if ($("jump-queue").offsetWidth) $("queue").scrollIntoView({ block: "nearest" });
 };
-$("recon").onclick = () => document.querySelector('nav button[data-tab="overview"]').click();
+$("refresh").onclick = refresh;
+$("q-clear").onclick = () => removeEntries(PENDING);
+let jumpToRecon = false;
+$("recon").onclick = () => {
+  if (location.hash === "#overview") $("reconciliation").scrollIntoView({ block: "center" });
+  else { jumpToRecon = true; location.hash = "overview"; }
+};
 
-for (const id of ["f-account", "f-from", "f-to", "f-from-amount"]) $(id).oninput = updateHints;
-for (const id of ["h-q", "h-account", "h-mode", "h-limit"]) $(id).oninput = () => renderHistory();
+for (const id of ["f-account", "f-from-amount"]) $(id).oninput = updateHints;
+for (const id of ["f-from", "f-to"]) $(id).oninput = () => {
+  // Only an account selection invalidates the amount. Restoring a saved transfer keeps both values.
+  if (curOf($(id).value) !== $(id + "-cur").textContent) $("f-to-amount").value = "";
+  updateHints();
+};
+$("h-toggle").onclick = () => {
+  const button = $("h-toggle");
+  button.setAttribute("aria-expanded", button.getAttribute("aria-expanded") !== "true");
+  saveHistoryView();
+};
+$("history-filters").oninput = () => {
+  shown = 0;
+  saveHistoryView("#history");
+  renderHistory();
+};
+$("h-reset").onclick = () => {
+  resetHistory();
+  saveHistoryView("#history");
+  $("h-q").focus();
+};
+$("h-all").onclick = () => {
+  resetHistory("", "", $("h-q").value);
+  saveHistoryView("#history");
+  $("h-results").focus();
+};
 
 refresh();
 </script>

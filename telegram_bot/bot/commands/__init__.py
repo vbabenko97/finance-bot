@@ -43,9 +43,9 @@ from telegram_bot.bot.commands.search import _parse_search_args as _parse_search
 from telegram_bot.bot.commands.search import handle_search as handle_search
 from telegram_bot.bot.ids import stable_update_id
 from telegram_bot.bot.quick_add import extract_tags
-from telegram_bot.config.accounts import ACCOUNTS, DEFAULT_ACCOUNTS
-from telegram_bot.config.categories import CATEGORIES
-from telegram_bot.config.merchants import canonical_merchant
+from telegram_bot.config.accounts import ACCOUNTS, ACTIVE_ACCOUNTS, DEFAULT_ACCOUNTS
+from telegram_bot.config.categories import CATEGORIES, SPENDING_OFFSET_CATEGORIES
+from telegram_bot.config.merchants import report_name
 from telegram_bot.storage import dynamodb
 from telegram_bot.storage.models import (
     MINOR_UNIT_FACTOR,
@@ -96,7 +96,7 @@ def _fetch_fx_rates() -> dict[str, float]:
 
 
 def handle_balance(token: str, chat_id: int, user_id: int, text: str, message: dict[str, Any]) -> None:
-    balances = dynamodb.get_balances(user_id)
+    balances = [balance for balance in dynamodb.get_balances(user_id) if balance.account_id in ACTIVE_ACCOUNTS]
     if not balances:
         telegram_api.send_message(token, chat_id, "No balances set. Use /set_balance to initialize.")
         return
@@ -121,7 +121,7 @@ def handle_balance(token: str, chat_id: int, user_id: int, text: str, message: d
 
 
 def handle_portfolio(token: str, chat_id: int, user_id: int, text: str, message: dict[str, Any]) -> None:
-    balances = dynamodb.get_balances(user_id)
+    balances = [balance for balance in dynamodb.get_balances(user_id) if balance.account_id in ACTIVE_ACCOUNTS]
     if not balances:
         telegram_api.send_message(token, chat_id, "No balances set. Use /set_balance to initialize.")
         return
@@ -255,7 +255,11 @@ def handle_summary(token: str, chat_id: int, user_id: int, text: str, message: d
         return
 
     transactions = dynamodb.get_all_transactions(user_id)
-    month_txs = [tx for tx in transactions if tx.date.startswith(month) and tx.mode in _SUMMARY_MODES]
+    month_txs = [
+        tx
+        for tx in transactions
+        if tx.date.startswith(month) and (tx.mode in _SUMMARY_MODES or tx.category in SPENDING_OFFSET_CATEGORIES)
+    ]
 
     currencies_needed = {tx.currency for tx in month_txs} - {"EUR"}
     missing = {c for c in currencies_needed if not fx_rates.get(c)}
@@ -267,16 +271,20 @@ def handle_summary(token: str, chat_id: int, user_id: int, text: str, message: d
 
     spend_minor = 0
     income_minor = 0
+    refund_minor = 0
     spend_by_category: dict[str, int] = defaultdict(int)
     spend_by_merchant: dict[str, int] = defaultdict(int)
     merchant_display: dict[str, str] = {}
 
     for tx in month_txs:
         eur = _to_eur_minor(tx.amount_minor, tx.currency, fx_rates)
-        if tx.mode == "consumption":
+        if tx.category in SPENDING_OFFSET_CATEGORIES:
+            spend_minor -= eur
+            refund_minor += eur
+        elif tx.mode == "consumption":
             spend_minor += eur
             spend_by_category[tx.category] += eur
-            canonical = canonical_merchant(tx.description)
+            canonical = report_name(tx.description, tx.category, tx.subcategory)
             if canonical:
                 key = canonical.lower()
                 merchant_display.setdefault(key, canonical)
@@ -285,12 +293,20 @@ def handle_summary(token: str, chat_id: int, user_id: int, text: str, message: d
             income_minor += eur
 
     prev_month, prev_label = _previous_month(month)
-    prev_txs = [tx for tx in transactions if tx.date.startswith(prev_month) and tx.mode == "consumption"]
+    prev_txs = [
+        tx
+        for tx in transactions
+        if tx.date.startswith(prev_month) and (tx.mode == "consumption" or tx.category in SPENDING_OFFSET_CATEGORIES)
+    ]
     prev_currencies = {tx.currency for tx in prev_txs} - {"EUR"}
     if any(not fx_rates.get(c) for c in prev_currencies) or not prev_txs:
         prev_spend_minor: int | None = None
     else:
-        prev_spend_minor = sum(_to_eur_minor(tx.amount_minor, tx.currency, fx_rates) for tx in prev_txs)
+        prev_spend_minor = sum(
+            _to_eur_minor(tx.amount_minor, tx.currency, fx_rates)
+            * (-1 if tx.category in SPENDING_OFFSET_CATEGORIES else 1)
+            for tx in prev_txs
+        )
 
     top_categories = sorted(spend_by_category.items(), key=lambda kv: -kv[1])[:_SUMMARY_TOP_N]
     top_merchants = [
@@ -305,6 +321,7 @@ def handle_summary(token: str, chat_id: int, user_id: int, text: str, message: d
         month=month,
         spend_minor=spend_minor,
         income_minor=income_minor,
+        refund_minor=refund_minor,
         top_categories=top_categories,
         top_merchants=top_merchants,
         prev_month_spend_minor=prev_spend_minor,
@@ -330,7 +347,9 @@ def handle_set_budget(token: str, chat_id: int, user_id: int, text: str, message
     category = parts[1]
     if category not in CATEGORIES:
         valid = ", ".join(sorted(CATEGORIES))
-        telegram_api.send_message(token, chat_id, f"Unknown category: {category}\nValid: {valid}")
+        telegram_api.send_message(
+            token, chat_id, f"Unknown category: {formatters.escape_html(category)}\nValid: {valid}"
+        )
         return
 
     if category not in _CONSUMPTION_CATEGORIES:
@@ -375,7 +394,7 @@ def handle_delete_budget(token: str, chat_id: int, user_id: int, text: str, mess
         display = CATEGORIES.get(category, {}).get("display_name", category)
         telegram_api.send_message(token, chat_id, f"Budget removed: {display} ({category})")
     else:
-        telegram_api.send_message(token, chat_id, f"No budget set for '{category}'.")
+        telegram_api.send_message(token, chat_id, f"No budget set for '{formatters.escape_html(category)}'.")
 
 
 # ---------------------------------------------------------------------------
@@ -439,7 +458,7 @@ def _recurring_list(token: str, chat_id: int, user_id: int) -> None:
         schedule = _schedule_display(tpl.schedule, tpl.schedule_day)
         lines.append(
             f"\n<code>{tpl.recur_id}</code> — {status}\n"
-            f"{prefix}{amount_str} — {tpl.description}\n"
+            f"{prefix}{amount_str} — {formatters.escape_html(tpl.description)}\n"
             f"{tpl.category_display} ({tpl.category}) | {tpl.source_account}\n"
             f"{schedule} | next: {tpl.next_run_date}"
         )
@@ -466,8 +485,13 @@ def _recurring_add(token: str, chat_id: int, user_id: int, args: str) -> None:
     acc_match = _RECURRING_ACCOUNT_RE.search(args_stripped)
     if acc_match:
         account_id = acc_match.group(1)
-        if account_id not in ACCOUNTS:
-            telegram_api.send_message(token, chat_id, f"Unknown account: {account_id}")
+        if account_id not in ACTIVE_ACCOUNTS:
+            message = (
+                "That account is archived and cannot receive new recurring transactions."
+                if account_id in ACCOUNTS
+                else f"Unknown account: {account_id}"
+            )
+            telegram_api.send_message(token, chat_id, message)
             return
         account_override = account_id
         args_stripped = args_stripped[: acc_match.start()].rstrip()
@@ -526,12 +550,14 @@ def _recurring_add(token: str, chat_id: int, user_id: int, args: str) -> None:
         return
 
     if currency not in MINOR_UNIT_FACTOR:
-        telegram_api.send_message(token, chat_id, f"Unsupported currency: {currency}")
+        telegram_api.send_message(token, chat_id, f"Unsupported currency: {formatters.escape_html(currency)}")
         return
 
     if category not in CATEGORIES:
         valid = ", ".join(sorted(CATEGORIES))
-        telegram_api.send_message(token, chat_id, f"Unknown category: {category}\nValid: {valid}")
+        telegram_api.send_message(
+            token, chat_id, f"Unknown category: {formatters.escape_html(category)}\nValid: {valid}"
+        )
         return
 
     mode = CATEGORIES[category]["mode"]
@@ -589,7 +615,7 @@ def _recurring_add(token: str, chat_id: int, user_id: int, args: str) -> None:
         (
             f"Added recurring template:\n"
             f"<code>{template.recur_id}</code>\n"
-            f"{prefix}{format_amount(template.amount_minor, currency)} — {description}\n"
+            f"{prefix}{format_amount(template.amount_minor, currency)} — {formatters.escape_html(description)}\n"
             f"{template.category_display} ({category}) | {account_id}\n"
             f"{schedule_text} | next: {template.next_run_date}"
         ),
@@ -604,7 +630,11 @@ def _recurring_set_active(token: str, chat_id: int, user_id: int, args: str, act
 
     tpl = dynamodb.get_recurring_template(user_id, recur_id)
     if tpl is None:
-        telegram_api.send_message(token, chat_id, f"No template with id {recur_id}")
+        telegram_api.send_message(token, chat_id, f"No template with id {formatters.escape_html(recur_id)}")
+        return
+
+    if active and tpl.source_account not in ACTIVE_ACCOUNTS:
+        telegram_api.send_message(token, chat_id, "That account is archived and cannot resume recurring transactions.")
         return
 
     if active and tpl.active:
@@ -637,7 +667,7 @@ def _recurring_delete(token: str, chat_id: int, user_id: int, args: str) -> None
     if deleted:
         telegram_api.send_message(token, chat_id, f"Deleted template {recur_id}.")
     else:
-        telegram_api.send_message(token, chat_id, f"No template with id {recur_id}")
+        telegram_api.send_message(token, chat_id, f"No template with id {formatters.escape_html(recur_id)}")
 
 
 # ---------------------------------------------------------------------------
@@ -684,11 +714,13 @@ def handle_transfer(token: str, chat_id: int, user_id: int, text: str, message: 
         return
 
     from_account, to_account = tokens[1], tokens[2]
-    if from_account not in ACCOUNTS:
-        telegram_api.send_message(token, chat_id, f"Unknown account: {from_account}")
+    if from_account not in ACTIVE_ACCOUNTS:
+        message = "That source account is archived." if from_account in ACCOUNTS else f"Unknown account: {from_account}"
+        telegram_api.send_message(token, chat_id, message)
         return
-    if to_account not in ACCOUNTS:
-        telegram_api.send_message(token, chat_id, f"Unknown account: {to_account}")
+    if to_account not in ACTIVE_ACCOUNTS:
+        message = "That target account is archived." if to_account in ACCOUNTS else f"Unknown account: {to_account}"
+        telegram_api.send_message(token, chat_id, message)
         return
     if from_account == to_account:
         telegram_api.send_message(token, chat_id, "From and to accounts must differ.")

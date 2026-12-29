@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from telegram_bot.config.accounts import ACCOUNTS, DEFAULT_ACCOUNTS
+from telegram_bot.config.accounts import ACCOUNTS, ACTIVE_ACCOUNTS, DEFAULT_ACCOUNTS
 from telegram_bot.config.categories import CATEGORIES, infer_category
 from telegram_bot.storage.models import MINOR_UNIT_FACTOR, Transaction, to_minor
 
@@ -53,6 +53,8 @@ def parse_quick_add_detailed(text: str, tx_type: str = "expense") -> QuickAddPar
         account_id = acc_match.group(1)
         if account_id not in ACCOUNTS:
             return QuickAddParseResult(transaction=None, error_code="unknown_account")
+        if account_id not in ACTIVE_ACCOUNTS:
+            return QuickAddParseResult(transaction=None, error_code="archived_account")
         account_override = account_id
         stripped = stripped[: acc_match.start()].rstrip()
 

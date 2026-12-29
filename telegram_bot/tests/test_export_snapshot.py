@@ -56,12 +56,20 @@ def test_build_transactions_csv_header_and_row():
     lines = text.strip().split("\n")
     assert lines[0] == (
         "date,timestamp,tx_type,mode,amount,currency,description,"
-        "category,category_id,account,tags,recur_id,paired_tx_sk,tx_id"
+        "category,category_id,account,tags,recur_id,paired_tx_sk,tx_id,subcategory,report_name"
     )
     assert lines[1] == (
         "2026-05-24,2026-05-24T00:00:00+00:00,expense,consumption,-12.50,EUR,"
-        "Spar,Продукти,groceries,bank_eur_2,#food #work,,,abc123def456"
+        "Spar,Продукти,groceries,bank_eur_2,#food #work,,,abc123def456,,Spar"
     )
+
+
+def test_build_transactions_csv_exports_subcategory_and_report_name_last():
+    tx = _tx(description="Plus", category="subscriptions", subcategory="Example Cloud")
+
+    text = export_snapshot.build_transactions_csv([tx]).decode("utf-8-sig")
+
+    assert text.strip().split("\n")[1].endswith(",abc123def456,Example Cloud,Example Cloud — Plus")
 
 
 def test_build_transactions_csv_btc_uses_8_decimals():

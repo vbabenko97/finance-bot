@@ -7,7 +7,7 @@ merchants in test_merchants.py.
 
 from __future__ import annotations
 
-from telegram_bot.config.accounts import ACCOUNT_GROUPS, ACCOUNTS, DEFAULT_ACCOUNTS
+from telegram_bot.config.accounts import ACCOUNT_GROUPS, ACCOUNTS, ACTIVE_ACCOUNTS, ARCHIVED_ACCOUNTS, DEFAULT_ACCOUNTS
 from telegram_bot.config.categories import (
     CATEGORIES,
     CATEGORY_BUCKET,
@@ -28,8 +28,15 @@ def test_account_groups_reference_known_accounts():
 
 def test_default_accounts_exist_and_currency_matches():
     for currency, account_id in DEFAULT_ACCOUNTS.items():
-        assert account_id in ACCOUNTS, f"default account {account_id} missing"
+        assert account_id in ACTIVE_ACCOUNTS, f"default account {account_id} missing or archived"
         assert ACCOUNTS[account_id][1] == currency
+
+
+def test_archived_accounts_remain_known_but_not_active():
+    assert {"closed_uah", "closed_usd"} == ARCHIVED_ACCOUNTS
+    assert ACCOUNTS.keys() >= ARCHIVED_ACCOUNTS
+    assert not ARCHIVED_ACCOUNTS & ACTIVE_ACCOUNTS.keys()
+    assert {account_id for accounts in ACCOUNT_GROUPS.values() for account_id in accounts} >= ARCHIVED_ACCOUNTS
 
 
 def test_categories_have_valid_modes_and_display_names():

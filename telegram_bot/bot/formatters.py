@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -9,13 +10,18 @@ from telegram_bot.config.categories import CATEGORIES
 from telegram_bot.storage.models import AccountBalance, Transaction, from_minor
 
 
+def escape_html(text: str) -> str:
+    # Replies use Telegram's HTML mode, which rejects a stray <, > or &, so the reply never arrives.
+    return html.escape(text, quote=False)
+
+
 def format_confirmation(tx: Transaction) -> str:
     prefix = "+" if tx.tx_type == "income" else "-"
     kind = "income" if tx.tx_type == "income" else "expense"
     amount_str = tx.display_amount()
     lines = [
         f"Added {kind}:",
-        f"{prefix}{amount_str} \u2014 {tx.description}",
+        f"{prefix}{amount_str} \u2014 {escape_html(tx.description)}",
         f"Category: {tx.category_display} ({tx.category})",
         f"Account: {tx.source_account}",
     ]
@@ -63,7 +69,7 @@ def format_search_results(
 ) -> str:
     parts: list[str] = []
     if "text" in filters:
-        parts.append(f'"{filters["text"]}"')
+        parts.append(f'"{escape_html(filters["text"])}"')
     if "category" in filters:
         parts.append(f"category: {filters['category']}")
     if "account" in filters:
@@ -230,13 +236,14 @@ class SummaryStats:
     is_current_month: bool = False
     day_of_month: int = 0
     days_in_month: int = 0
+    refund_minor: int = 0
 
 
 def format_summary(stats: SummaryStats) -> str:
     month_date = datetime.strptime(stats.month, "%Y-%m")
     month_display = month_date.strftime("%B %Y")
 
-    if stats.spend_minor == 0 and stats.income_minor == 0:
+    if stats.spend_minor == 0 and stats.income_minor == 0 and stats.refund_minor == 0:
         return f"Summary: {month_display}\n\nNo activity in {stats.month}."
 
     header = f"Summary: {month_display}"
@@ -251,7 +258,12 @@ def format_summary(stats: SummaryStats) -> str:
     net_eur = from_minor(abs(net_minor), "EUR")
     net_sign = "+" if net_minor >= 0 else "-"
 
-    lines.append(f"Spend: {spend_eur:,.0f} EUR")
+    # round() gives an int, so refunds just above spending print as 0 rather than -0.
+    lines.append(f"Spend: {round(spend_eur):,} EUR")
+    if stats.refund_minor:
+        refund_eur = from_minor(stats.refund_minor, "EUR")
+        gross_eur = from_minor(stats.spend_minor + stats.refund_minor, "EUR")
+        lines.append(f"Refunds: {refund_eur:,.0f} EUR (gross spend {gross_eur:,.0f} EUR)")
     lines.append(f"Income: {income_eur:,.0f} EUR")
     lines.append(f"Net: {net_sign}{net_eur:,.0f} EUR")
 
@@ -269,8 +281,10 @@ def format_summary(stats: SummaryStats) -> str:
             else:
                 lines.append(f"\nvs {stats.prev_month_label} ({prev_eur:,.0f} EUR): {delta_sign}{delta_eur:,.0f} EUR")
 
-    if stats.is_current_month and stats.day_of_month > 0 and stats.spend_minor > 0:
-        projected_minor = round(stats.spend_minor / stats.day_of_month * stats.days_in_month)
+    # Spending repeats through the month and a refund does not, so only gross spending is projected.
+    gross_minor = stats.spend_minor + stats.refund_minor
+    if stats.is_current_month and stats.day_of_month > 0 and gross_minor > 0:
+        projected_minor = round(gross_minor / stats.day_of_month * stats.days_in_month) - stats.refund_minor
         projected_eur = from_minor(projected_minor, "EUR")
         pace_line = f"\nPace: projected {projected_eur:,.0f} EUR"
         if stats.prev_month_spend_minor and stats.prev_month_spend_minor > 0:
@@ -302,7 +316,7 @@ def format_summary(stats: SummaryStats) -> str:
     if stats.top_merchants:
         lines.append("\nTop merchants:")
         for description, amount in stats.top_merchants:
-            lines.append(f"  {description}: {from_minor(amount, 'EUR'):,.0f} EUR")
+            lines.append(f"  {escape_html(description)}: {from_minor(amount, 'EUR'):,.0f} EUR")
 
     lines.append("\nRates cached up to 24h")
     return "\n".join(lines)
@@ -315,7 +329,7 @@ def format_history_entry(tx: Transaction, index: int) -> str:
     amount_str = tx.display_amount()
     lines = [
         f"{index}. {date_str}",
-        f"{prefix}{amount_str} \u2014 {tx.description}",
+        f"{prefix}{amount_str} \u2014 {escape_html(tx.description)}",
         f"{tx.category_display} | {tx.source_account}",
     ]
     if tx.tags:

@@ -202,6 +202,7 @@ def _handle_scheduled_event(event: dict[str, Any]) -> dict[str, Any]:
 
 def _handle_sns_event(event: dict[str, Any]) -> dict[str, Any]:
     from telegram_bot.bot import telegram_api
+    from telegram_bot.bot.formatters import escape_html
 
     bot_token = _get_bot_token()
     if not bot_token:
@@ -220,9 +221,9 @@ def _handle_sns_event(event: dict[str, Any]) -> dict[str, Any]:
             name = alarm.get("AlarmName", "Unknown")
             state = alarm.get("NewStateValue", "Unknown")
             reason = alarm.get("NewStateReason", "")
-            text = f"⚠️ <b>{name}</b>\nState: {state}\n{reason}"
+            text = f"⚠️ <b>{escape_html(name)}</b>\nState: {escape_html(state)}\n{escape_html(reason)}"
         except (json.JSONDecodeError, AttributeError):
-            text = f"⚠️ <b>{subject}</b>\n{raw_message[:500]}"
+            text = f"⚠️ <b>{escape_html(subject)}</b>\n{escape_html(raw_message[:500])}"
 
         telegram_api.send_message(bot_token, chat_id, text)
         logger.info("Forwarded alarm to Telegram: %s", subject)

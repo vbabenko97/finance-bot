@@ -10,7 +10,7 @@ from uuid import uuid4
 from telegram_bot.bot import formatters, telegram_api
 from telegram_bot.bot.ids import stable_update_id
 from telegram_bot.bot.quick_add import extract_tags, normalize_tag
-from telegram_bot.config.accounts import ACCOUNTS
+from telegram_bot.config.accounts import ACCOUNTS, ACTIVE_ACCOUNTS
 from telegram_bot.config.categories import CATEGORIES, get_categories_for_mode
 from telegram_bot.storage import dynamodb
 from telegram_bot.storage.models import ConversationState, Transaction, from_minor, to_minor
@@ -36,7 +36,7 @@ def _make_state(step: str, data: dict[str, object]) -> ConversationState:
 
 
 def _accounts_for_currency(currency: str) -> list[tuple[str, str]]:
-    return [(ACCOUNTS[aid][0], f"add:acc:{aid}") for aid, (_, cur) in ACCOUNTS.items() if cur == currency]
+    return [(ACTIVE_ACCOUNTS[aid][0], f"add:acc:{aid}") for aid, (_, cur) in ACTIVE_ACCOUNTS.items() if cur == currency]
 
 
 # ---------------------------------------------------------------------------
@@ -156,6 +156,9 @@ def handle_add_callback(
 
     elif step == "ACCOUNT" and data_str.startswith("add:acc:"):
         account_id = data_str.split(":", 2)[2]
+        if account_id not in ACTIVE_ACCOUNTS:
+            telegram_api.answer_callback(token, callback_query_id, "Account is archived.")
+            return
         data["source_account"] = account_id
 
         new_state = _make_state("CONFIRM", data)
@@ -168,6 +171,13 @@ def handle_add_callback(
         telegram_api.edit_message(token, chat_id, message_id, summary, keyboard)
 
     elif step == "CONFIRM" and data_str == "add:confirm":
+        if str(data.get("source_account", "")) not in ACTIVE_ACCOUNTS:
+            dynamodb.delete_conv_state(user_id)
+            telegram_api.answer_callback(token, callback_query_id, "Account is archived.")
+            telegram_api.edit_message(
+                token, chat_id, message_id, "Account is archived. Start again with an active account."
+            )
+            return
         tx = _build_transaction(data)
         update_id = message.get("message_id") or message.get("update_id", 0)
         added = dynamodb.add_transaction(user_id, tx, int(update_id))
@@ -206,7 +216,7 @@ def _build_summary(data: dict[str, object]) -> str:
         "Confirm transaction:\n\n"
         f"Amount: {amount} {currency}\n"
         f"Category: {cat_display}\n"
-        f"Description: {description}\n"
+        f"Description: {formatters.escape_html(str(description))}\n"
         f"Account: {account_name}"
     )
 
@@ -456,14 +466,19 @@ def handle_edit_callback(
 
     if state.step == "EDIT_ACCOUNT" and data_str.startswith("edit:acc:"):
         account_id = data_str.split(":", 2)[2]
-        if account_id not in ACCOUNTS:
-            telegram_api.answer_callback(token, callback_query_id, "Unknown account")
+        if account_id not in ACTIVE_ACCOUNTS:
+            telegram_api.answer_callback(token, callback_query_id, "Account is archived")
             return
         state.data["new_account"] = account_id
         _commit_edit_preview(token, chat_id, user_id, callback_query_id, message_id, state, old_tx, "account")
         return
 
     if state.step == "EDIT_CONFIRM" and data_str == "edit:confirm":
+        if "new_account" in state.data and str(state.data["new_account"]) not in ACTIVE_ACCOUNTS:
+            dynamodb.delete_conv_state(user_id)
+            telegram_api.answer_callback(token, callback_query_id, "Account is archived")
+            telegram_api.edit_message(token, chat_id, message_id, "Account is archived. Start the edit again.")
+            return
         new_tx = _apply_edit(old_tx, state.data)
         update_id = stable_update_id(callback_query_id)
         try:
@@ -518,7 +533,7 @@ def _handle_field_pick(
             token,
             chat_id,
             message_id,
-            f"Current description: {old_tx.description}\n\nEnter new description:",
+            f"Current description: {formatters.escape_html(old_tx.description)}\n\nEnter new description:",
         )
 
     elif field == "category":
@@ -539,7 +554,9 @@ def _handle_field_pick(
     elif field == "account":
         new_state = _make_state("EDIT_ACCOUNT", state.data)
         dynamodb.set_conv_state(user_id, new_state)
-        buttons = [(f"{ACCOUNTS[aid][0]} ({cur})", f"edit:acc:{aid}") for aid, (_, cur) in ACCOUNTS.items()]
+        buttons = [
+            (f"{ACTIVE_ACCOUNTS[aid][0]} ({cur})", f"edit:acc:{aid}") for aid, (_, cur) in ACTIVE_ACCOUNTS.items()
+        ]
         keyboard = telegram_api.build_keyboard([*buttons, ("Cancel", "edit:cancel")], columns=2)
         telegram_api.answer_callback(token, callback_query_id)
         telegram_api.edit_message(
@@ -626,7 +643,9 @@ def _build_edit_preview(old_tx: Transaction, new_tx: Transaction, field: str) ->
     if field == "amount":
         lines.append(f"Amount: {old_tx.display_amount()} → {new_tx.display_amount()}")
     elif field == "description":
-        lines.append(f"Description: {old_tx.description} → {new_tx.description}")
+        lines.append(
+            f"Description: {formatters.escape_html(old_tx.description)} → {formatters.escape_html(new_tx.description)}"
+        )
     elif field == "category":
         lines.append(
             f"Category: {old_tx.category_display} ({old_tx.category}) → {new_tx.category_display} ({new_tx.category})"
@@ -648,7 +667,7 @@ def _build_updated_message(new_tx: Transaction) -> str:
     prefix = "+" if new_tx.tx_type == "income" else "-"
     lines = [
         "Updated:",
-        f"{prefix}{new_tx.display_amount()} — {new_tx.description}",
+        f"{prefix}{new_tx.display_amount()} — {formatters.escape_html(new_tx.description)}",
         f"Category: {new_tx.category_display} ({new_tx.category})",
         f"Account: {new_tx.source_account}",
     ]

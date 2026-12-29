@@ -15,10 +15,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
+import logging
 import re
 import sys
 import uuid
+import webbrowser
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from functools import partial
@@ -26,12 +29,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from telegram_bot.config.accounts import ACCOUNT_GROUPS, ACCOUNTS  # noqa: E402
-from telegram_bot.config.categories import CATEGORIES, CATEGORY_BUCKET  # noqa: E402
+from telegram_bot.config.accounts import ACCOUNT_GROUPS, ACCOUNTS, ARCHIVED_ACCOUNTS, ILLIQUID_ACCOUNTS  # noqa: E402
+from telegram_bot.config.categories import CATEGORIES, CATEGORY_BUCKET, SPENDING_OFFSET_CATEGORIES  # noqa: E402
 from telegram_bot.scripts._common import DEFAULT_USER_ID, require_user_id  # noqa: E402
 from telegram_bot.storage import dynamodb  # noqa: E402
 from telegram_bot.storage.models import (  # noqa: E402
@@ -43,6 +49,8 @@ from telegram_bot.storage.models import (  # noqa: E402
     monthly_minor,
     to_minor,
 )
+
+logger = logging.getLogger(__name__)
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8791
@@ -70,20 +78,26 @@ class EntryError(ValueError):
 # ---------------------------------------------------------------------------
 
 
-def _accounts_payload() -> dict[str, dict[str, str]]:
+def _accounts_payload() -> dict[str, dict[str, str | bool]]:
     return {
         account_id: {
             "display_name": display_name,
             "currency": currency,
             "group": _ACCOUNT_GROUP_OF.get(account_id, ""),
+            "archived": account_id in ARCHIVED_ACCOUNTS,
+            "illiquid": account_id in ILLIQUID_ACCOUNTS,
         }
         for account_id, (display_name, currency) in ACCOUNTS.items()
     }
 
 
-def _categories_payload() -> dict[str, dict[str, str]]:
+def _categories_payload() -> dict[str, dict[str, str | bool]]:
     return {
-        category_id: {"display_name": category["display_name"], "mode": category["mode"]}
+        category_id: {
+            "display_name": category["display_name"],
+            "mode": category["mode"],
+            "offsets_spending": category_id in SPENDING_OFFSET_CATEGORIES,
+        }
         for category_id, category in CATEGORIES.items()
     }
 
@@ -216,6 +230,8 @@ def _parse_account(entry: dict[str, Any], key: str) -> str:
     account = str(entry.get(key, ""))
     if account not in ACCOUNTS:
         raise EntryError(f"unknown {key}: {account!r}")
+    if account in ARCHIVED_ACCOUNTS:
+        raise EntryError(f"archived {key}: {account!r}")
     return account
 
 
@@ -390,13 +406,9 @@ def _sync_entry(user_id: int, entry: Any) -> tuple[dict[str, Any], str]:
 
 
 def _load_fx_raw() -> tuple[dict[str, Any], str] | None:
-    """Cached FX as (rates, fetched_at). If the cache is empty/expired, fetch
-    live rates once and cache them — mirrors scheduler._load_fx_rates so the
-    converted tabs (net worth, categories, 50/30/20, subscriptions) never
-    silently zero out just because the daily FX refresh lapsed.
+    """Read cached rates without checking TTL, refreshing only if no rates map exists.
 
-    Never raises: on a fetch/cache failure it returns None and the page still
-    loads (uncached amounts are excluded from conversions, as before).
+    A failed refresh is logged and leaves the page without conversions.
     """
     fx = dynamodb.get_fx_rates_raw()
     if fx is not None:
@@ -409,6 +421,7 @@ def _load_fx_raw() -> tuple[dict[str, Any], str] | None:
             return None
         dynamodb.cache_fx_rates(rates)
     except Exception:
+        logger.exception("Failed to refresh FX rates")
         return None
     return dynamodb.get_fx_rates_raw()
 
@@ -569,14 +582,40 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Localhost finance tracker server (live DynamoDB read/write).")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Port to listen on")
     parser.add_argument("--user-id", type=int, default=DEFAULT_USER_ID, help="Telegram user id whose data to serve")
+    parser.add_argument("--mfa", action="store_true", help="Start with a temporary MFA-authenticated AWS session")
+    parser.add_argument("--open-browser", action="store_true", help="Open the tracker in the default browser")
     args = parser.parse_args(argv)
     require_user_id(args.user_id)
+
+    if args.mfa:
+        try:
+            devices = boto3.client("iam").list_mfa_devices()["MFADevices"]
+            if len(devices) != 1:
+                raise SystemExit("Expected exactly one MFA device for the current IAM user.")
+            code = getpass.getpass("AWS MFA code: ")
+            credentials = boto3.client("sts").get_session_token(
+                SerialNumber=devices[0]["SerialNumber"], TokenCode=code
+            )["Credentials"]
+            boto3.setup_default_session(
+                aws_access_key_id=credentials["AccessKeyId"],
+                aws_secret_access_key=credentials["SecretAccessKey"],
+                aws_session_token=credentials["SessionToken"],
+            )
+            print(f"MFA session expires at {credentials['Expiration']}. Restart the tracker after expiry.", flush=True)
+        except (BotoCoreError, ClientError) as exc:
+            raise SystemExit(f"Could not start MFA session: {exc}") from exc
 
     handler = partial(TrackerHandler, user_id=args.user_id)
     # 127.0.0.1 only, never 0.0.0.0: this serves unauthenticated financial data.
     server = ThreadingHTTPServer((HOST, args.port), handler)
     print(f"Tracker for USER#{args.user_id} — http://{HOST}:{args.port}/  (Ctrl-C to stop)", flush=True)
     try:
+        if args.open_browser:
+            try:
+                if not webbrowser.open(f"http://{HOST}:{args.port}/"):
+                    print("Could not open the browser; use the address above.", flush=True)
+            except webbrowser.Error:
+                logger.exception("Could not open the browser; use the address above")
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopped.")
